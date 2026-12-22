@@ -1,0 +1,39 @@
+# Tout ce qui définit un entraînement tient dans ce fichier.
+seed: 7
+
+simulation:
+  pas_par_action: 5        # 5 x 5 ms : le réseau décide 40 fois par seconde
+  duree_max_s: 20          # un essai dure au plus 20 s
+  hauteur_chute: 0.85      # torse sous cette hauteur (m) = tombé (debout : 1.28)
+  redressement_min: 0.4    # 1 = torse vertical, 0 = à l'horizontale
+  bruit_depart: 0.08       # petite pose aléatoire au départ (rad)
+
+recompense:                # points par seconde
+  avancer: 2.0             # proportionnel à la vitesse, plafonné à la vitesse cible
+  vitesse_cible: 1.2       # m/s, le pas d'un piéton
+  debout: 1.0              # tant que le torse reste haut, multiplié par son redressement
+  energie: 0.0015          # par watt dépensé dans les articulations
+  effort: 0.03             # par unité de commande au carré (somme sur les 21 moteurs)
+  derive: 1.0              # vitesse latérale au carré + cap au carré
+
+reseau:
+  couches: [128, 128]
+  symetrique: true         # ce qui est appris à gauche vaut à droite
+  bruit_initial: -0.7      # log de l'écart-type d'exploration
+
+ppo:
+  robots: 1024
+  pas_par_robot: 32
+  minibatch: 8192
+  epoques: 5
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip: 0.2
+  entropie: 0.0
+  taux_apprentissage: 5.0e-4
+  kl_cible: 0.015          # le taux d'apprentissage s'ajuste pour rester autour
+  pas_total: 60000000
+
+suivi:
+  evaluer_tous_les: 1000000
+  robots_evaluation: 32

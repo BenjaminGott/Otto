@@ -1,0 +1,9 @@
+mujoco==4.2.0
+gymnasium==1.4.0
+stable-baselines3==2.9.2
+torch==2.16.0
+numpy==2.5.5
+pyyaml==6.0.5
+matplotlib==3.11.2
+pillow==13.0.0
+pytest==9.2.0

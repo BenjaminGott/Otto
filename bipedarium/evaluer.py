@@ -1,0 +1,43 @@
+"""Mesures : distance, temps debout, récompense, énergie, allure."""
+
+import numpy as np
+
+from .envs import RobotsParalleles
+
+
+def evaluer(modele_ppo, cfg, n=32, seed=1234, duree_s=None, env=None, poussee=None):
+    """Lance n robots sans bruit d'exploration, chacun pour un seul essai.
+
+    poussee : (instant_s, duree_s, forces (n, 3)) appliquée au torse.
+    """
+    env = env or RobotsParalleles(cfg, n, seed=seed, duree_max_s=duree_s)
+    obs = env.reset()
+    n = env.num_envs
+    vivant = np.ones(n, bool)
+    distance, temps, total, energie = (np.zeros(n) for _ in range(4))
+    contacts, traj = [], []
+    for k in range(env.pas_max):
+        t = k * env.dt
+        if poussee is not None:
+            actif = poussee[0] <= t < poussee[0] + poussee[1]
+            env.force_torse = poussee[2] * (actif & vivant)[:, None]
+        action, _ = modele_ppo.predict(obs, deterministic=True)
+        obs, rec, fini, infos = env.step(action)
+        total += rec * vivant
+        energie += env.puissance * env.dt * vivant
+        contacts.append(np.where(vivant[:, None], env.contacts, np.nan))
+        traj.append(np.where(vivant[:, None], env.qpos[:, :2], np.nan))
+        for i in np.flatnonzero(fini & vivant):
+            distance[i] = infos[i]["episode"]["distance"]
+            temps[i] = infos[i]["episode"]["t"]
+        vivant &= ~fini
+        if not vivant.any():
+            break
+    env.force_torse = np.zeros((n, 3))
+    masse = env.modele.body_subtreemass[env._torse]
+    return {
+        "distance": distance, "temps": temps, "recompense": total,
+        "debout": temps >= env.pas_max * env.dt - 1e-6,
+        "cout_transport": energie / (masse * 9.81 * np.maximum(distance, 0.1)),
+        "contacts": np.array(contacts), "trajectoire": np.array(traj),
+    }
