@@ -13,6 +13,7 @@ ROBOT_XML = Path(__file__).with_name("robot.xml")
 
 NQ, NV, NU = 28, 27, 21
 HANCHE_D, HANCHE_G = 7 + 5, 7 + 11       # flexion des hanches dans qpos
+HANCHES_LATERALES = [7 + 3, 7 + 4, 7 + 9, 7 + 10]
 TAILLE_TORSION = 7                       # rotation du bassin par rapport au torse
 TAILLE_OBS = 21 + 21 + 3 + 2 + 3 + 3 + 2 + 1
 DUREE_SIGNAL = 1.0      # secondes
@@ -60,32 +61,64 @@ def tombe(qpos, hauteur_sol, cfg_sim):
             | (rot[:, 2, 2] < cfg_sim["redressement_min"]))
 
 
-def decalage(qpos, moyenne, dt):
-    """Moyenne glissante, sur environ une seconde, de l'écart entre les hanches.
+class Memoire:
+    """Ce qu'il faut retenir d'un pas à l'autre pour juger une foulée."""
 
-    Proche de zéro si chaque jambe passe devant à son tour ; loin de zéro si
-    c'est toujours la même.
-    """
-    return moyenne + (qpos[:, HANCHE_D] - qpos[:, HANCHE_G] - moyenne) * dt / 1.0
+    def __init__(self, n):
+        self.decale = np.zeros(n)          # quelle jambe est devant, en moyenne sur 1 s
+        self.en_l_air = np.zeros((n, 2))   # depuis combien de temps (s) chaque pied vole
+        self.au_sol = np.zeros((n, 2))     # ou repose par terre
+
+    def oublier(self, i):
+        self.decale[i], self.en_l_air[i], self.au_sol[i] = 0, 0, 0
+
+    def noter(self, qpos, contacts, dt):
+        self.decale += (qpos[:, HANCHE_D] - qpos[:, HANCHE_G] - self.decale) * dt / 1.0
+        pose = contacts > 0
+        self.en_l_air = np.where(pose, 0, self.en_l_air + dt)
+        self.au_sol = np.where(pose, self.au_sol + dt, 0)
+
+    def foulee(self, plafond=0.4):
+        """Durée de l'appui en cours sur un seul pied, 0 si les deux pieds sont
+        posés ou en l'air. Des pas minuscules la gardent proche de zéro."""
+        duree = np.maximum(self.en_l_air, self.au_sol).min(1)
+        un_seul = (self.au_sol > 0).sum(1) == 1
+        return np.minimum(duree, plafond) * un_seul
 
 
-def recompense(qpos_avant, qpos, qvel_sous_pas, commande, decale, engrenage, dt, cfg):
+class Corps:
+    """Données fixes du robot dont la récompense a besoin."""
+
+    def __init__(self, modele):
+        self.engrenage = modele.actuator_gear[:, 0].copy()
+        bas, haut = modele.jnt_range[1:].T
+        marge = 0.05 * (haut - bas)
+        self.bas, self.haut = bas + marge, haut - marge
+
+
+def recompense(qpos_avant, qpos, qvel_sous_pas, commande, chute, memoire, corps, dt, cfg):
     """Points gagnés pendant un pas de décision. Rend le total et le détail."""
     rot = _rotation(qpos[:, 3:7])
     v = (qpos[:, :2] - qpos_avant[:, :2]) / dt
     cap = np.arctan2(rot[:, 1, 0], rot[:, 0, 0])
-    puissance = np.abs(commande[:, None] * engrenage * qvel_sous_pas[:, :, 6:]).sum(-1).mean(-1)
+    puissance = np.abs(commande[:, None] * corps.engrenage * qvel_sous_pas[:, :, 6:]).sum(-1).mean(-1)
+    angles = qpos[:, 7:]
+    butees = (np.maximum(angles - corps.haut, 0) + np.maximum(corps.bas - angles, 0)).sum(-1)
     cible = cfg["vitesse_cible"]
     detail = {
         "avancer": cfg["avancer"] * np.clip(v[:, 0], -cible, cible) / cible,
         "debout": cfg["debout"] * np.clip(rot[:, 2, 2], 0, 1),
         "energie": -cfg["energie"] * puissance,
         "effort": -cfg["effort"] * np.square(commande).sum(-1),
-        "boiter": -cfg["boiter"] * np.square(decale),
-        "bassin": -cfg["bassin"] * np.square(cap + qpos[:, TAILLE_TORSION]),
         "derive": -cfg["derive"] * (np.square(v[:, 1]) + np.square(cap)),
+        "foulee": cfg["foulee"] * memoire.foulee(),
+        "boiter": -cfg["boiter"] * np.square(memoire.decale),
+        "bassin": -cfg["bassin"] * np.square(cap + qpos[:, TAILLE_TORSION]),
+        "ecart": -cfg["ecart"] * np.square(qpos[:, HANCHES_LATERALES]).sum(-1),
+        "butees": -cfg["butees"] * butees,
     }
     detail = {k: x * dt for k, x in detail.items()}
+    detail["chute"] = -cfg["chute"] * chute
     return sum(detail.values()), detail, puissance
 
 

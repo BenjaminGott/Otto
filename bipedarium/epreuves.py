@@ -66,9 +66,6 @@ def endurance(ppo, cfg, n, duree_s=60):
     c = r["contacts"]                          # (temps, robot, pied)
     g, d = c[80:, :, 0], c[80:, :, 1]
     ok = np.isfinite(g)
-    # un pas = un pied qui se pose
-    poses = ((c[81:] == 1) & (c[80:-1] == 0)).sum((0, 1))
-    secondes = ok.sum() * 0.025
     traj = r["trajectoire"]
     return {
         "duree": duree_s, "robots": n,
@@ -84,7 +81,8 @@ def endurance(ppo, cfg, n, duree_s=60):
         "appui_gauche": float(((g == 1) & (d == 0))[ok].mean()),
         "appui_droit": float(((g == 0) & (d == 1))[ok].mean()),
         "en_l_air": float(((g == 0) & (d == 0))[ok].mean()),
-        "pas_par_seconde": float(poses.sum() / secondes) if secondes else 0.0,
+        "pas_par_seconde": float(np.median(r["cadence"])),
+        "longueur_pas": float(np.median(r["distance"] / r["temps"] / np.maximum(r["cadence"], .1))),
     }
 
 

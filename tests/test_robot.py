@@ -114,7 +114,8 @@ def test_avancer_rapporte_plus_que_rester_plante():
     q0[:, 2], q0[:, 3] = 1.28, 1
     q1 = q0.copy()
     q1[:, 0] = .03
-    arg = (np.zeros((1, 5, NV)), np.zeros((1, 21)), np.zeros(1), np.ones(21), .025, CFG["recompense"])
+    arg = (np.zeros((1, 5, NV)), np.zeros((1, 21)), np.zeros(1, bool), physique.Memoire(1),
+           physique.Corps(physique.charger_modele()), .025, CFG["recompense"])
     assert physique.recompense(q0, q1, *arg)[0] > physique.recompense(q0, q0, *arg)[0]
 
 
@@ -130,3 +131,15 @@ def test_hauteur_du_terrain(terrain, valeur):
         dist = mujoco.mj_rayHfield(m, d, sol, np.array([x, y, 20.]), np.array([0, 0, -1.]))
         dist = dist[0] if isinstance(dist, tuple) else dist
         assert 20 - dist == pytest.approx(float(hauteur(x, y)), abs=.012)
+
+
+def test_seuls_les_vrais_pas_comptent():
+    """Un long appui sur un pied rapporte, piétiner très vite presque rien."""
+    def total(images_par_pas):
+        m, somme = physique.Memoire(1), 0
+        for k in range(200):
+            gauche = (k // images_par_pas) % 2
+            m.noter(np.zeros((1, NQ)), np.array([[gauche, 1 - gauche]]), .025)
+            somme += m.foulee()[0]
+        return somme
+    assert total(16) > 5 * total(2)

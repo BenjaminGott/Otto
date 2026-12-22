@@ -135,6 +135,7 @@ class Suivi(BaseCallback):
             "temps_debout": r["temps"].mean(), "reussite": r["debout"].mean(),
             "recompense": r["recompense"].mean(),
             "cout_transport": np.median(r["cout_transport"]),
+            "cadence": np.median(r["cadence"]),
             "bruit": float(self.model.policy.log_std.detach().exp().mean()),
         }
         self.phases.reussite = ligne["reussite"]
@@ -151,7 +152,7 @@ class Suivi(BaseCallback):
         print(f"{pas / 1e6:6.1f} M pas | {time.time() - self.t0:6.0f} s | "
               f"distance {ligne['distance']:6.2f} m | debout {ligne['temps_debout']:5.1f} s "
               f"({ligne['reussite']:.0%}) | points {ligne['recompense']:6.1f} | "
-              f"coût {ligne['cout_transport']:.2f} | lr {self.model.learning_rate:.1e} | "
+              f"coût {ligne['cout_transport']:.2f} | {ligne['cadence']:.1f} pas/s | lr {self.model.learning_rate:.1e} | "
               f"bruit {ligne['bruit']:.2f}", flush=True)
 
 
@@ -182,9 +183,10 @@ def main():
     cfg = yaml.safe_load(Path(a.config).read_text())
     for r in a.regle:
         chemin, valeur = r.split("=", 1)
-        section, cle = chemin.split(".")
-        assert cle in cfg[section], f"réglage inconnu : {chemin}"
-        cfg[section][cle] = yaml.safe_load(valeur)
+        *ou, cle = chemin.split(".")
+        cible = cfg[ou[0]] if ou else cfg
+        assert cle in cible, f"réglage inconnu : {chemin}"
+        cible[cle] = yaml.safe_load(valeur)
     sortie = Path(a.sortie)
     (sortie / "etapes").mkdir(parents=True, exist_ok=True)
     (sortie / "config.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False))

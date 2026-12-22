@@ -47,7 +47,7 @@ class RobotsParalleles(VecEnv):
         self.sous_pas = self.cfg_sim["pas_par_action"]
         self.dt = self.sous_pas * self.modele.opt.timestep
         self.pas_max = round((duree_max_s or self.cfg_sim["duree_max_s"]) / self.dt)
-        self.engrenage = self.modele.actuator_gear[:, 0].copy()
+        self.corps = physique.Corps(self.modele)
         self._simulateur = rollout.Rollout(nthread=fils)
         self._donnees = [mujoco.MjData(self.modele) for _ in range(fils)]
         self._masque = (mujoco.mjtState.mjSTATE_CTRL | mujoco.mjtState.mjSTATE_XFRC_APPLIED)
@@ -57,7 +57,7 @@ class RobotsParalleles(VecEnv):
         self.force_torse = np.zeros((n, 3))      # poussée extérieure (N), pour les tests
         self.pas = np.zeros(n, int)
         self.pied = np.ones(n)
-        self.decale = np.zeros(n)
+        self.memoire = physique.Memoire(n)
         self.total = np.zeros(n)
         self.x0 = np.zeros(n)
         self._torse = self.modele.body("torso").id
@@ -80,7 +80,7 @@ class RobotsParalleles(VecEnv):
         self.pas[i] = 0
         self.pied[i] = self.rng.choice([-1.0, 1.0], len(i))
         self.total[i] = 0
-        self.decale[i] = 0
+        self.memoire.oublier(i)
         self.x0[i] = qpos[:, 0]
 
     def reset(self):
@@ -115,15 +115,14 @@ class RobotsParalleles(VecEnv):
         avant = self.qpos.copy()
         self.etat = etats[:, -1].copy()
         self.contacts = (capteurs[:, -1] > 1.0).astype(float)
-        self.decale = physique.decalage(self.qpos, self.decale, self.dt)
-        rec, detail, puissance = physique.recompense(
-            avant, self.qpos, etats[:, :, 1 + NQ:], u, self.decale, self.engrenage, self.dt,
+        self.memoire.noter(self.qpos, self.contacts, self.dt)
+        chute = physique.tombe(self.qpos, self.hauteur_sol(self.qpos[:, 0], self.qpos[:, 1]),
+                               self.cfg_sim)
+        rec, self.detail, self.puissance = physique.recompense(
+            avant, self.qpos, etats[:, :, 1 + NQ:], u, chute, self.memoire, self.corps, self.dt,
             self.cfg["recompense"])
         self.pas += 1
         self.total += rec
-        self.detail, self.puissance = detail, puissance
-        chute = physique.tombe(self.qpos, self.hauteur_sol(self.qpos[:, 0], self.qpos[:, 1]),
-                               self.cfg_sim)
         fini = chute | (self.pas >= self.pas_max)
         obs = self._obs()
         infos = [{} for _ in range(n)]
@@ -172,7 +171,7 @@ class BipedariumEnv(gym.Env):
         self.sous_pas = self.cfg_sim["pas_par_action"]
         self.dt = self.sous_pas * self.modele.opt.timestep
         self.pas_max = round((duree_max_s or self.cfg_sim["duree_max_s"]) / self.dt)
-        self.engrenage = self.modele.actuator_gear[:, 0].copy()
+        self.corps = physique.Corps(self.modele)
         self._torse = self.modele.body("torso").id
 
     def reset(self, *, seed=None, options=None):
@@ -183,7 +182,7 @@ class BipedariumEnv(gym.Env):
         self.contacts = np.ones((1, 2))
         self.pied = self.np_random.choice([-1.0, 1.0], 1)
         self.pas = 0
-        self.decale = np.zeros(1)
+        self.memoire = physique.Memoire(1)
         return self._obs(), {}
 
     def _obs(self):
@@ -202,11 +201,11 @@ class BipedariumEnv(gym.Env):
             vitesses.append(d.qvel[:NV].copy())
         self.contacts = (d.sensordata[None, :2] > 1.0).astype(float)
         qpos = d.qpos[None, :NQ]
-        self.decale = physique.decalage(qpos, self.decale, self.dt)
+        self.memoire.noter(qpos, self.contacts, self.dt)
+        chute = physique.tombe(qpos, self.hauteur_sol(qpos[:, 0], qpos[:, 1]), self.cfg_sim)
         rec, detail, puissance = physique.recompense(
-            avant, qpos, np.array(vitesses)[None], u[None], self.decale, self.engrenage, self.dt,
-            self.cfg["recompense"])
+            avant, qpos, np.array(vitesses)[None], u[None], chute, self.memoire, self.corps,
+            self.dt, self.cfg["recompense"])
         self.pas += 1
-        chute = bool(physique.tombe(qpos, self.hauteur_sol(qpos[:, 0], qpos[:, 1]), self.cfg_sim)[0])
         info = {k: float(v[0]) for k, v in detail.items()} | {"puissance": float(puissance[0])}
-        return self._obs(), float(rec[0]), chute, self.pas >= self.pas_max, info
+        return self._obs(), float(rec[0]), bool(chute[0]), self.pas >= self.pas_max, info
