@@ -30,6 +30,7 @@ def pose_de_depart(rng, n, cfg_sim, hauteur_sol):
     # le genou ne se plie que dans un sens (valeurs négatives)
     qpos[:, 2] = 1.285 + hauteur_sol(qpos[:, 0], qpos[:, 1])
     qvel = rng.uniform(-bruit, bruit, (n, NV))
+    qvel[:, 0] += rng.uniform(0, cfg_sim["elan_depart"], n)
     return qpos, qvel
 
 

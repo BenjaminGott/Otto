@@ -6,6 +6,7 @@ Relancer la même commande reprend là où l'entraînement s'était arrêté.
 """
 
 import argparse
+import copy
 import csv
 import shutil
 import time
@@ -46,6 +47,34 @@ class TauxAdaptatif(BaseCallback):
         self.model.lr_schedule = lambda _, lr=lr: lr
 
 
+def reglages(cfg, pas):
+    """La configuration en vigueur après un certain nombre de pas (voir phases)."""
+    cfg = copy.deepcopy(cfg)
+    for phase in cfg.get("phases", []):
+        if pas >= phase["a_partir_de"]:
+            for section, valeurs in phase["change"].items():
+                cfg[section].update(valeurs)
+    return cfg
+
+
+class Phases(BaseCallback):
+    """Change les règles du jeu en cours d'entraînement, comme prévu dans la config."""
+
+    def __init__(self, cfg, env):
+        super().__init__()
+        self.cfg, self.env = cfg, env
+
+    def _on_step(self):
+        return True
+
+    def _on_rollout_start(self):
+        actuel = reglages(self.cfg, self.model.num_timesteps)
+        if actuel["recompense"] != self.env.cfg["recompense"]:
+            print("Nouvelles règles :", actuel["recompense"], flush=True)
+        self.env.cfg = actuel
+        self.model.ent_coef = actuel["ppo"]["entropie"]
+
+
 class Suivi(BaseCallback):
     """Évalue le robot régulièrement, note les chiffres, garde chaque étape."""
 
@@ -70,7 +99,8 @@ class Suivi(BaseCallback):
 
     def mesurer(self):
         pas = self.model.num_timesteps
-        r = evaluer(self.model, self.cfg, n=self.cfg["suivi"]["robots_evaluation"])
+        # toujours noté avec les règles finales, pour que la courbe soit comparable
+        r = evaluer(self.model, reglages(self.cfg, 10 ** 12), n=self.cfg["suivi"]["robots_evaluation"])
         ligne = {
             "pas": pas,
             "heures_vecues": round(pas * 0.005 * self.cfg["simulation"]["pas_par_action"] / 3600, 2),
@@ -151,7 +181,7 @@ def main():
     total = int(a.pas or cfg["ppo"]["pas_total"])
     if modele.num_timesteps < total:
         modele.learn(total - modele.num_timesteps, reset_num_timesteps=False,
-                     callback=[TauxAdaptatif(cfg["ppo"]["kl_cible"]), suivi])
+                     callback=[Phases(cfg, env), TauxAdaptatif(cfg["ppo"]["kl_cible"]), suivi])
     suivi.mesurer()
 
 

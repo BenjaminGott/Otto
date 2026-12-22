@@ -7,6 +7,7 @@ simulation:
   hauteur_chute: 0.85      # torse sous cette hauteur (m) = tombé (debout : 1.28)
   redressement_min: 0.4    # 1 = torse vertical, 0 = à l'horizontale
   bruit_depart: 0.08       # petite pose aléatoire au départ (rad)
+  elan_depart: 0.0         # vitesse initiale vers l'avant, tirée entre 0 et cette valeur (m/s)
 
 recompense:                # points par seconde
   avancer: 2.0             # proportionnel à la vitesse, plafonné à la vitesse cible

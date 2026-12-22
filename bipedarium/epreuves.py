@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import torch
 import yaml
 from stable_baselines3 import PPO
 
@@ -94,6 +95,7 @@ def main():
     a.add_argument("--robots", type=int, default=64)
     a.add_argument("--rapide", action="store_true", help="endurance seulement")
     a = a.parse_args()
+    torch.set_num_threads(1)               # petits calculs : un seul fil va plus vite
     cfg = yaml.safe_load(Path(a.config).read_text())
     ppo = PPO.load(a.modele, device="cpu")
     res = {"endurance": endurance(ppo, cfg, a.robots)}
