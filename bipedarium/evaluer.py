@@ -8,7 +8,7 @@ from .envs import RobotsParalleles
 def evaluer(modele_ppo, cfg, n=32, seed=1234, duree_s=None, env=None, poussee=None):
     """Lance n robots sans bruit d'exploration, chacun pour un seul essai.
 
-    poussee : (instant_s, duree_s, forces (n, 3)) appliquée au torse.
+    poussee : (instants_s, duree_s, forces (n, 3)) appliquée au torse, un instant par robot.
     """
     env = env or RobotsParalleles(cfg, n, seed=seed, duree_max_s=duree_s)
     obs = env.reset()
@@ -19,8 +19,9 @@ def evaluer(modele_ppo, cfg, n=32, seed=1234, duree_s=None, env=None, poussee=No
     for k in range(env.pas_max):
         t = k * env.dt
         if poussee is not None:
-            actif = poussee[0] <= t < poussee[0] + poussee[1]
-            env.force_torse = poussee[2] * (actif & vivant)[:, None]
+            debut = np.broadcast_to(poussee[0], n)
+            actif = (debut <= t) & (t < debut + poussee[1])
+            env.force_torse = np.asarray(poussee[2]) * (actif & vivant)[:, None]
         action, _ = modele_ppo.predict(obs, deterministic=True)
         obs, rec, fini, infos = env.step(action)
         total += rec * vivant

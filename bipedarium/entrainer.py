@@ -116,12 +116,19 @@ def main():
     a.add_argument("--depuis", help="partir d'un cerveau déjà entraîné")
     a.add_argument("--pas", type=float, help="nombre total de pas (remplace la config)")
     a.add_argument("--fils", type=int, default=4)
+    a.add_argument("--regle", action="append", default=[], metavar="section.cle=valeur",
+                   help="changer un réglage sans toucher au fichier")
     a = a.parse_args()
 
     cfg = yaml.safe_load(Path(a.config).read_text())
+    for r in a.regle:
+        chemin, valeur = r.split("=", 1)
+        section, cle = chemin.split(".")
+        assert cle in cfg[section], f"réglage inconnu : {chemin}"
+        cfg[section][cle] = yaml.safe_load(valeur)
     sortie = Path(a.sortie)
     (sortie / "etapes").mkdir(parents=True, exist_ok=True)
-    shutil.copy(a.config, sortie / "config.yaml")
+    (sortie / "config.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False))
     torch.set_num_threads(a.fils)
     set_random_seed(cfg["seed"])
 
