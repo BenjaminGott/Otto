@@ -20,6 +20,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.utils import set_random_seed
 
+from . import physique
 from .cerveau import CerveauSymetrique
 from .envs import RobotsParalleles
 from .evaluer import evaluer
@@ -87,6 +88,10 @@ class Phases(BaseCallback):
             self.debuts.append(pas)
             self.fichier.write_text(json.dumps(self.debuts))
             self._appliquer()
+            genoux = suivante["change"].get("reseau", {}).get("bruit_genoux")
+            if genoux:
+                with torch.no_grad():
+                    self.model.policy.log_std[physique.MOTEURS_GENOUX] = float(np.log(genoux))
             lr = suivante["change"].get("ppo", {}).get("taux_apprentissage")
             if lr:
                 self.model.learning_rate = lr
@@ -97,11 +102,16 @@ class Phases(BaseCallback):
         actuel = reglages(self.cfg, len(self.debuts))
         self.env.cfg, self.env.cfg_sim = actuel, actuel["simulation"]
         self.model.ent_coef = actuel["ppo"]["entropie"]
-        self.bruit_max = float(np.log(actuel["reseau"]["bruit_max"]))
+        r = actuel["reseau"]
+        self.bruit = [float(np.log(max(r[k], 1e-6))) for k in ("bruit_min", "bruit_max")]
+        self._borner_bruit()
 
     def _on_rollout_end(self):
+        self._borner_bruit()
+
+    def _borner_bruit(self):
         with torch.no_grad():
-            self.model.policy.log_std.clamp_(max=self.bruit_max)
+            self.model.policy.log_std.clamp_(*self.bruit)
 
 
 class Suivi(BaseCallback):

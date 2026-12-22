@@ -11,7 +11,7 @@ from mujoco import rollout
 from stable_baselines3.common.vec_env import VecEnv
 
 from . import physique
-from .physique import HANCHE_D, HANCHE_G, NQ, NU, NV
+from .physique import GENOU_D, GENOU_G, HANCHE_D, HANCHE_G, NQ, NU, NV
 
 ESPACE_OBS = gym.spaces.Box(-10, 10, (physique.TAILLE_OBS,), np.float32)
 ESPACE_ACTION = gym.spaces.Box(-1, 1, (NU,), np.float32)
@@ -31,6 +31,14 @@ def pose_de_depart(rng, n, cfg_sim, hauteur_sol):
     qpos[:, HANCHE_D] += ecart
     qpos[:, HANCHE_G] -= ecart
     qpos[:, 2] = 1.285 - 0.8 * (1 - np.cos(ecart)) + hauteur_sol(qpos[:, 0], qpos[:, 1])
+    if cfg_sim["flexion_depart"]:
+        # jambes plus ou moins fléchies, pieds à plat sous le bassin
+        flexion = rng.uniform(0, cfg_sim["flexion_depart"], n)
+        for hanche, genou in ((HANCHE_D, GENOU_D), (HANCHE_G, GENOU_G)):
+            qpos[:, hanche] -= flexion / 2
+            qpos[:, genou] -= flexion
+            qpos[:, genou + 1] -= flexion / 2
+        qpos[:, 2] -= physique.raccourci(flexion)
     qvel = rng.uniform(-bruit, bruit, (n, NV))
     qvel[:, 0] += rng.uniform(0, cfg_sim["elan_depart"], n)
     return qpos, qvel
@@ -114,8 +122,8 @@ class RobotsParalleles(VecEnv):
             control_spec=masque, initial_warmstart=self.elan)
         avant = self.qpos.copy()
         self.etat = etats[:, -1].copy()
-        self.contacts = (capteurs[:, -1] > 1.0).astype(float)
-        self.memoire.noter(self.qpos, self.contacts, self.dt)
+        self.contacts = (capteurs[:, -1, physique.CONTACTS] > 1.0).astype(float)
+        self.memoire.noter(self.qpos, capteurs, u, self.corps, self.dt)
         chute = physique.tombe(self.qpos, self.hauteur_sol(self.qpos[:, 0], self.qpos[:, 1]),
                                self.cfg_sim)
         rec, self.detail, self.puissance = physique.recompense(
@@ -195,13 +203,14 @@ class BipedariumEnv(gym.Env):
         u = np.clip(action, -1, 1).astype(float)
         d.ctrl[:] = u
         d.xfrc_applied[self._torse, :3] = 0 if force_torse is None else force_torse
-        avant, vitesses = d.qpos[None, :NQ].copy(), []
+        avant, vitesses, capteurs = d.qpos[None, :NQ].copy(), [], []
         for _ in range(self.sous_pas):
             mujoco.mj_step(self.modele, d)
             vitesses.append(d.qvel[:NV].copy())
-        self.contacts = (d.sensordata[None, :2] > 1.0).astype(float)
+            capteurs.append(d.sensordata.copy())
+        self.contacts = (d.sensordata[None, physique.CONTACTS] > 1.0).astype(float)
         qpos = d.qpos[None, :NQ]
-        self.memoire.noter(qpos, self.contacts, self.dt)
+        self.memoire.noter(qpos, np.array(capteurs)[None], u[None], self.corps, self.dt)
         chute = physique.tombe(qpos, self.hauteur_sol(qpos[:, 0], qpos[:, 1]), self.cfg_sim)
         rec, detail, puissance = physique.recompense(
             avant, qpos, np.array(vitesses)[None], u[None], chute, self.memoire, self.corps,

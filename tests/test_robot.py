@@ -138,7 +138,7 @@ def test_pietiner_coute_marcher_rapporte():
         m, somme = physique.Memoire(1), 0
         for k in range(200):
             gauche = (k // images_par_pas) % 2
-            m.noter(np.zeros((1, NQ)), np.array([[gauche, 1 - gauche]]), .025)
-            somme += m.foulee[0]
+            m._foulee(np.zeros((1, NQ)), np.array([[gauche, 1 - gauche]]), .025)
+            somme += m.vol[0] - .3 * m.poses[0]
         return somme
     assert total(2) < -1 and total(16) > 0

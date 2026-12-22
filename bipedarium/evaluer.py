@@ -3,6 +3,7 @@
 import numpy as np
 
 from .envs import RobotsParalleles
+from .physique import GENOU_D, GENOU_G
 
 
 def evaluer(modele_ppo, cfg, n=32, seed=1234, duree_s=None, env=None, poussee=None):
@@ -15,7 +16,8 @@ def evaluer(modele_ppo, cfg, n=32, seed=1234, duree_s=None, env=None, poussee=No
     n = env.num_envs
     vivant = np.ones(n, bool)
     distance, temps, total, energie = (np.zeros(n) for _ in range(4))
-    contacts, traj, decale = [], [], []
+    contacts, traj, decale, allure = [], [], [], []
+    avant = None
     for k in range(env.pas_max):
         t = k * env.dt
         if poussee is not None:
@@ -25,6 +27,12 @@ def evaluer(modele_ppo, cfg, n=32, seed=1234, duree_s=None, env=None, poussee=No
         action, _ = modele_ppo.predict(obs, deterministic=True)
         obs, rec, fini, infos = env.step(action)
         total += rec * vivant
+        a_coup = 0 if avant is None else np.square(np.clip(action, -1, 1) - avant).sum(1)
+        avant = np.clip(action, -1, 1)
+        # à-coups des moteurs, balancement du torse (rad/s), genoux (degrés)
+        allure.append(np.where(vivant[:, None], np.column_stack([
+            a_coup * np.ones(n), np.square(env.qvel[:, 3:6]).sum(1),
+            -np.degrees(env.qpos[:, [GENOU_G, GENOU_D]])]), np.nan))
         energie += env.puissance * env.dt * vivant
         contacts.append(np.where(vivant[:, None], env.contacts, np.nan))
         traj.append(np.where(vivant[:, None], env.qpos[:, :2], np.nan))
@@ -45,7 +53,8 @@ def evaluer(modele_ppo, cfg, n=32, seed=1234, duree_s=None, env=None, poussee=No
         "distance": distance, "temps": temps, "recompense": total,
         "debout": temps >= env.pas_max * env.dt - 1e-6,
         "cout_transport": energie / (masse * 9.81 * np.maximum(distance, 0.1)),
-        "decalage": np.array(decale), "contacts": contacts, "trajectoire": np.array(traj),
+        "decalage": np.array(decale), "contacts": contacts,
+        "allure": np.array(allure), "trajectoire": np.array(traj),
     }
 
 
@@ -87,8 +96,10 @@ if __name__ == "__main__":
     a.add_argument("--dossier", default="runs/marche/etapes")
     a.add_argument("--config", default="config/marche.yaml")
     a.add_argument("--sortie", default="resultats/journal.csv")
+    a.add_argument("--phases", type=int, help="noter avec les règles de cette phase (défaut : la dernière)")
     a = a.parse_args()
     torch.set_num_threads(1)
     cfg = yaml.safe_load(Path(a.config).read_text())
     Path(a.sortie).parent.mkdir(parents=True, exist_ok=True)
-    noter(a.dossier, reglages(cfg, len(cfg["phases"])), a.sortie)
+    phases = len(cfg["phases"]) if a.phases is None else a.phases - 1
+    noter(a.dossier, reglages(cfg, phases), a.sortie)

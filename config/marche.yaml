@@ -8,6 +8,7 @@ simulation:
   redressement_min: 0.4    # 1 = torse vertical, 0 = à l'horizontale
   bruit_depart: 0.1        # petite pose aléatoire au départ (rad)
   ecart_pieds: 0.2         # un pied plus ou moins devant l'autre au départ (rad, tiré au hasard)
+  flexion_depart: 0.0      # genoux plus ou moins pliés au départ (rad, tiré entre 0 et cette valeur)
   elan_depart: 0.0         # vitesse initiale vers l'avant, tirée entre 0 et cette valeur (m/s)
   bousculade: 0.0          # changement de vitesse soudain, au plus (m/s) ; entraînement seulement
   bousculade_tous_les_s: 3 # en moyenne
@@ -25,10 +26,20 @@ recompense:                # points par seconde
   bassin: 1.0              # bassin tourné ailleurs que vers l'avant (marche en crabe), au carré
   ecart: 1.0               # jambes écartées ou tournées, au carré
   butees: 2.0              # articulations calées à fond contre leur butée (rad)
-  foulee: 0.0              # à chaque pied posé : x (temps passé en l'air - 0,3 s), contre le piétinement
+  foulee: 0.0              # à chaque pied posé : x (temps passé en l'air - vol_min), contre le piétinement
+  vol_min: 0.3             # s
   appui: 0.0               # x durée de l'appui sur un seul pied, 0,4 s au plus
   envol: 0.0               # tant que les deux pieds sont en l'air (il trottait)
   boiter: 0.0              # si c'est toujours la même jambe qui passe devant
+  # Pour la souplesse
+  saccades: 0.0            # changement brusque de commande d'une décision à l'autre, au carré
+  penche: 0.0              # torse incliné, d'un côté ou de l'autre (sinus au carré)
+  buste: 0.0               # torse qui tourne ou se balance (rad/s), au carré
+  rase: 0.0                # pied qui avance en rasant le sol, à moins de 10 cm
+  pli: 0.0                 # jambe en l'air qui se raccourcit pour passer, au lieu de rester raide
+  tasse: 0.0               # jambe d'appui trop fléchie (m), quand il marche accroupi
+  chocs: 0.0               # pied qui tape plus fort que 1,5 fois son poids
+  bras: 0.0                # mains écartées du corps ou plus haut que la taille
 
 # Les règles changent en route : d'abord tenir debout, puis avancer, puis
 # avancer sans gaspiller. Tout exiger dès le départ le fait plonger en avant.
@@ -67,12 +78,64 @@ phases:
       recompense: {envol: 5.0, vitesse_cible: 1.2}
       simulation: {bousculade: 0.8}
       ppo: {taux_apprentissage: 3.0e-4}
+  # La suite rend la marche plus souple et plus humaine.
+  # 7. Plier les genoux : il marchait jambes raides, calées contre leur butée.
+  #    Cette règle pèse très lourd, juste le temps qu'il découvre qu'un genou plie.
+  - apres: 8000000
+    debout_min: 0.85
+    change:
+      recompense: {pli: 15.0, butees: 10.0, rase: 3.0, saccades: 0.1, buste: 0.25, chocs: 1.0,
+                   bras: 5.0, foulee: 5.0, vol_min: 0.35, energie: 0.0005, effort: 0.01}
+      simulation: {flexion_depart: 0.8, bousculade: 0.3}
+      reseau: {bruit_min: 0.25, bruit_genoux: 0.6}
+      ppo: {entropie: 0.003, taux_apprentissage: 3.0e-4}
+  # 8. Se redresser
+  - apres: 8000000
+    debout_min: 0.85
+    change:
+      recompense: {pli: 6.0, butees: 8.0, rase: 2.0, saccades: 0.5, penche: 20.0, ecart: 4.0,
+                   chocs: 2.0, bras: 10.0, foulee: 8.0, energie: 0.001}
+      simulation: {flexion_depart: 0.6, bousculade: 0.4}
+      reseau: {bruit_min: 0.15}
+      ppo: {entropie: 0.001, taux_apprentissage: 3.0e-4}
+  # 9. Adoucir les gestes
+  - apres: 8000000
+    debout_min: 0.85
+    change:
+      recompense: {pli: 5.0, saccades: 1.0, buste: 0.4, ecart: 8.0, chocs: 3.0, bras: 15.0,
+                   energie: 0.0015, chute: 25.0}
+      simulation: {flexion_depart: 0.4, bousculade: 0.5, duree_max_s: 6}
+      reseau: {bruit_min: 0.12}
+      ppo: {entropie: 0.0005, taux_apprentissage: 3.0e-4}
+  # 10. Réussir ses départs : les chutes venaient presque toutes des pieds joints
+  - apres: 8000000
+    debout_min: 0.85
+    change:
+      recompense: {pli: 2.0, saccades: 1.5, buste: 0.5, bras: 20.0, energie: 0.002, chute: 50.0}
+      simulation: {flexion_depart: 0.2, ecart_pieds: 0.08, bousculade: 0.6, duree_max_s: 5}
+      reseau: {bruit_min: 0.1}
+      ppo: {taux_apprentissage: 3.0e-4}
+  # 11. Tendre la jambe d'appui : pour amortir, il s'était mis à marcher accroupi
+  - apres: 8000000
+    debout_min: 0.85
+    change:
+      recompense: {tasse: 60.0, bras: 40.0}
+      simulation: {flexion_depart: 0.1}
+      ppo: {taux_apprentissage: 3.0e-4}
+  # 12. Résister aux poussées
+  - apres: 10000000
+    debout_min: 0.85
+    change:
+      simulation: {flexion_depart: 0.0, bousculade: 1.2, bousculade_tous_les_s: 2, duree_max_s: 6}
+      ppo: {taux_apprentissage: 3.0e-4}
 
 reseau:
   couches: [128, 128]
   symetrique: true         # ce qui est appris à gauche vaut à droite
   bruit_initial: -0.7      # log de l'écart-type d'exploration
   bruit_max: 1.0           # plafond de cet écart-type
+  bruit_min: 0.0           # plancher, pour qu'il ose encore essayer autre chose
+  bruit_genoux: 0.0        # si > 0 : écart-type redonné aux genoux au début d'une phase
 
 ppo:
   robots: 1024
@@ -85,7 +148,7 @@ ppo:
   entropie: 0.003
   taux_apprentissage: 5.0e-4
   kl_cible: 0.015          # le taux d'apprentissage s'ajuste pour rester autour
-  pas_total: 70000000
+  pas_total: 126000000
 
 suivi:
   evaluer_tous_les: 1000000

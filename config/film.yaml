@@ -6,33 +6,41 @@ etapes:
   - {nom: Il piétine, pas: 21004288, modele: modeles/etapes/0021004288.zip, duree: 6, graine: 2}
   - {nom: Les pas s'allongent, pas: 39026688, modele: modeles/etapes/0039026688.zip, duree: 7, graine: 2}
   - {nom: Il va trop vite, pas: 49020928, modele: modeles/etapes/0049020928.zip, duree: 6, graine: 2}
-  - {nom: Il marche, pas: 70057984, modele: modeles/marche.zip, duree: 14, graine: 2}
+  - {nom: "Il marche, jambes raides", pas: 70057984, modele: modeles/etapes/0070057984.zip, duree: 7, graine: 2}
+  - {nom: Il marche souplement, pas: 126287872, modele: modeles/marche.zip, duree: 14, graine: 2}
 
 epreuves:
   - {nom: "Triche : le crabe", detail: "Buste tordu, genoux bloqués, il avance de côté", modele: modeles/triches/crabe.zip, duree: 5, graine: 2}
   - {nom: "Triche : le patineur", detail: "Jambes écartées, il glisse en faisant vibrer ses chevilles", modele: modeles/triches/patineur.zip, duree: 5, graine: 2}
   - {nom: Poussé dans le dos, detail: "150 newtons pendant 0,2 s", modele: modeles/marche.zip, duree: 7, graine: 2, poussees: [[3, 0.2, [150, 0, 0]]]}
-  - {nom: Poussé de côté, detail: "100 newtons pendant 0,2 s", modele: modeles/marche.zip, duree: 7, graine: 2, poussees: [[3, 0.2, [0, 100, 0]]]}
-  - {nom: Poussé trop fort, detail: "200 newtons de côté", modele: modeles/marche.zip, duree: 6, graine: 2, poussees: [[3, 0.2, [0, 200, 0]]]}
-  - {nom: Montée à 4 degrés, detail: "Jamais vue à l'entraînement", modele: modeles/marche.zip, duree: 8, graine: 2, terrain: pente, valeur: 4}
-  - {nom: Descente à 6 degrés, detail: "Jamais vue à l'entraînement", modele: modeles/marche.zip, duree: 8, graine: 2, terrain: pente, valeur: -6}
-  - {nom: Sol bosselé, detail: "Creux et bosses de 8 cm, jamais vus à l'entraînement", modele: modeles/marche.zip, duree: 10, graine: 2, terrain: bosses, valeur: 0.08}
+  - {nom: Poussé de côté, detail: "150 newtons pendant 0,2 s", modele: modeles/marche.zip, duree: 7, graine: 2, poussees: [[3, 0.2, [0, 150, 0]]]}
+  - {nom: Poussé trop fort, detail: "300 newtons de côté", modele: modeles/marche.zip, duree: 6, graine: 2, poussees: [[3, 0.2, [0, 300, 0]]]}
+  - {nom: Montée à 9 degrés, detail: "Jamais vue à l'entraînement", modele: modeles/marche.zip, duree: 8, graine: 2, terrain: pente, valeur: 9}
+  - {nom: Descente à 9 degrés, detail: "Jamais vue à l'entraînement", modele: modeles/marche.zip, duree: 8, graine: 2, terrain: pente, valeur: -9}
+  - {nom: Sol bosselé, detail: "Creux et bosses de 12 cm, jamais vus à l'entraînement", modele: modeles/marche.zip, duree: 10, graine: 2, terrain: bosses, valeur: 0.12}
 
 # Les GIF : des plans du film côte à côte. titres : [titre, sous-titre] pour chacun.
 gifs:
+  - sortie: avant_apres
+    duree: 7
+    taille: [1000, 560]
+    recul: 3.2
+    azimut: 100
+    plans: ["Il marche, jambes raides", Il marche souplement]
+    titres: [[Avant, "Jambes raides, bras écartés"], [Après, "Genoux souples, bras qui balancent"]]
   - sortie: etapes
     duree: 8
     taille: [1200, 480]
     recul: 3.7
-    plans: [Il s'écroule, "Il tient debout, sans oser bouger", Il piétine, Il marche]
-    titres: [[Premier essai, Il s'écroule], [63 h d'essais, Il n'ose pas bouger], [146 h d'essais, Il piétine], [487 h d'essais, Il marche]]
+    plans: [Il s'écroule, "Il tient debout, sans oser bouger", Il piétine, Il marche souplement]
+    titres: [[Premier essai, Il s'écroule], [63 h d'essais, Il n'ose pas bouger], [146 h d'essais, Il piétine], [877 h d'essais, Il marche]]
   - sortie: epreuves
     ips: 12                # plus léger : GitHub affiche mal les images de plus de 10 Mo
     duree: 7
     taille: [1200, 480]
     recul: 3.7
-    plans: [Poussé dans le dos, Poussé de côté, Montée à 4 degrés, Sol bosselé]
-    titres: [[Poussé, 150 N dans le dos], [Poussé, 100 N de côté], [En montée, 4 degrés], [Sol bosselé, Bosses de 8 cm]]
+    plans: [Poussé dans le dos, Poussé de côté, Montée à 9 degrés, Sol bosselé]
+    titres: [[Poussé, 150 N dans le dos], [Poussé, 150 N de côté], [En montée, 9 degrés], [Sol bosselé, Bosses de 12 cm]]
   - sortie: triches
     duree: 5
     taille: [900, 480]

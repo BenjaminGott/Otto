@@ -212,6 +212,10 @@
   <sensor>
     <touch name="contact_left" site="sole_left"/>
     <touch name="contact_right" site="sole_right"/>
+    <framepos name="pied_left" objtype="body" objname="foot_left"/>
+    <framepos name="pied_right" objtype="body" objname="foot_right"/>
+    <framepos name="main_left" objtype="body" objname="hand_left" reftype="body" refname="torso"/>
+    <framepos name="main_right" objtype="body" objname="hand_right" reftype="body" refname="torso"/>
   </sensor>
 
   <actuator>

@@ -34,7 +34,9 @@ def _lire(journal):
     return {k: [float(x[k]) for x in lignes] for k in lignes[0]}
 
 
-PHASES = ["tenir debout", "avancer", "encaisser", "allonger le pas", "ralentir", "marcher"]
+PHASES = ["tenir debout", "avancer", "encaisser", "allonger le pas", "ralentir", "marcher",
+          "plier les genoux", "se redresser", "adoucir", "réussir ses départs", "tendre l'appui",
+          "résister"]
 
 
 def progres(journal, sortie, phases=()):
@@ -58,7 +60,9 @@ def progres(journal, sortie, phases=()):
                 ax.text((d + f) / 2, 1.01, str(i), transform=ax.get_xaxis_transform(),
                         ha="center", va="bottom", color=GRIS, fontsize=9)
     if phases:
-        fig.supxlabel("Phases : " + "   ".join(f"{i} {n}" for i, n in enumerate(PHASES, 1)),
+        noms = [f"{i} {n}" for i, n in enumerate(PHASES[:len(phases) + 1], 1)]
+        lignes = [noms[i:i + 6] for i in range(0, len(noms), 6)]
+        fig.supxlabel("Phases : " + "\n".join("   ".join(x) for x in lignes),
                       fontsize=10, color=GRIS)
     fig.savefig(sortie, dpi=160)
     plt.close(fig)

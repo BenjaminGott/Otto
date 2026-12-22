@@ -67,6 +67,8 @@ def endurance(ppo, cfg, n, duree_s=60):
     g, d = c[80:, :, 0], c[80:, :, 1]
     ok = np.isfinite(g)
     traj = r["trajectoire"]
+    allure = r["allure"][80:]                  # une fois lancé
+    genoux, sol = allure[..., 2:], c[80:] == 1
     return {
         "duree": duree_s, "robots": n,
         "survie": float(r["debout"].mean()),
@@ -82,6 +84,10 @@ def endurance(ppo, cfg, n, duree_s=60):
         "appui_droit": float(((g == 0) & (d == 1))[ok].mean()),
         "en_l_air": float(((g == 0) & (d == 0))[ok].mean()),
         "pas_par_seconde": float(np.median(r["cadence"])),
+        "a_coups": float(np.sqrt(np.nanmean(allure[..., 0]))),
+        "balancement_torse": float(np.sqrt(np.nanmean(allure[..., 1]))),
+        "genou_appui": float(np.nanmean(genoux[sol])),
+        "genou_max": float(np.nanmean(np.nanpercentile(genoux, 98, axis=0))),
         "longueur_pas": float(np.median(r["distance"] / r["temps"] / np.maximum(r["cadence"], .1))),
     }
 

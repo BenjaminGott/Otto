@@ -52,7 +52,8 @@ def main():
                 continue
             titres, sous_titres = zip(*g["titres"])
             plan = Plan([prise(plans[nom], g["duree"]) for nom in g["plans"]], titres, sous_titres,
-                        round(g["duree"] * IPS), camera=dict(distance=g["recul"]))
+                        round(g["duree"] * IPS),
+                        camera=dict(distance=g["recul"], azimut=g.get("azimut", 118)))
             with tempfile.TemporaryDirectory() as tmp:
                 video = tourner([plan], Path(tmp) / "gif.mp4", taille=tuple(g["taille"]), pas=2)
                 en_gif(video, sortie / f"{g['sortie']}.gif", largeur=g["taille"][0],

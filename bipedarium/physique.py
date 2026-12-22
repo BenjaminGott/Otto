@@ -13,10 +13,15 @@ ROBOT_XML = Path(__file__).with_name("robot.xml")
 
 NQ, NV, NU = 28, 27, 21
 HANCHE_D, HANCHE_G = 7 + 5, 7 + 11       # flexion des hanches dans qpos
+GENOU_G, GENOU_D = HANCHE_G + 1, HANCHE_D + 1
+MOTEURS_GENOUX = [6, 12]
+CUISSE, TIBIA = 0.40, 0.39               # longueurs (m)
 HANCHES_LATERALES = [7 + 3, 7 + 4, 7 + 9, 7 + 10]
 TAILLE_TORSION = 7                       # rotation du bassin par rapport au torse
 TAILLE_OBS = 21 + 21 + 3 + 2 + 3 + 3 + 2 + 1
 DUREE_SIGNAL = 1.0      # secondes
+CONTACTS, PIEDS, MAINS = slice(0, 2), slice(2, 8), slice(8, 14)   # dans les capteurs, gauche puis droite
+PIED_POSE = 0.03        # hauteur (m) du pied quand il est à plat par terre
 
 
 def charger_modele():
@@ -61,6 +66,11 @@ def tombe(qpos, hauteur_sol, cfg_sim):
             | (rot[:, 2, 2] < cfg_sim["redressement_min"]))
 
 
+def raccourci(genoux):
+    """De combien (m) une jambe pliée est plus courte qu'une jambe tendue."""
+    return CUISSE + TIBIA - np.sqrt(CUISSE**2 + TIBIA**2 + 2 * CUISSE * TIBIA * np.cos(genoux))
+
+
 class Memoire:
     """Ce qu'il faut retenir d'un pas à l'autre pour juger une foulée."""
 
@@ -68,20 +78,57 @@ class Memoire:
         self.decale = np.zeros(n)          # quelle jambe est devant, en moyenne sur 1 s
         self.en_l_air = np.zeros((n, 2))   # depuis combien de temps (s) chaque pied vole
         self.au_sol = np.zeros((n, 2))     # ou repose par terre
-        self.foulee = np.zeros(n)
+        self.vol = np.zeros(n)             # temps de vol des pieds qui viennent de se poser
+        self.poses = np.zeros(n)           # et combien se posent
         self.appui = np.zeros(n)
+        self.commande = np.full((n, NU), np.nan)     # la précédente
+        self.pieds = np.full((n, 2, 3), np.nan)      # leur position précédente
+        self.saccade = np.zeros(n)
+        self.rase = np.zeros(n)
+        self.choc = np.zeros(n)
+        self.bras = np.zeros(n)
+        self.pli = np.zeros(n)
+        self.tasse = np.zeros(n)
 
     def oublier(self, i):
-        self.decale[i], self.foulee[i], self.appui[i] = 0, 0, 0
+        self.decale[i], self.vol[i], self.poses[i], self.appui[i] = 0, 0, 0, 0
         self.en_l_air[i], self.au_sol[i] = 0, 0
+        self.saccade[i], self.rase[i], self.choc[i], self.bras[i] = 0, 0, 0, 0
+        self.pli[i], self.tasse[i] = 0, 0
+        self.commande[i], self.pieds[i] = np.nan, np.nan
 
-    def noter(self, qpos, contacts, dt):
+    def noter(self, qpos, capteurs, commande, corps, dt):
+        """capteurs : (n, sous-pas, 14), tout ce qui a été mesuré depuis la décision."""
+        contacts = capteurs[:, -1, CONTACTS] > 1.0
+        self._foulee(qpos, contacts, dt)
+        self.saccade = np.nan_to_num(np.square(commande - self.commande)).sum(1)
+        self.commande = commande.copy()
+        # un pied qui avance en rasant le sol : d'autant plus qu'il est bas et rapide
+        pieds = capteurs[:, -1, PIEDS].reshape(-1, 2, 3)
+        vitesse = np.linalg.norm(np.nan_to_num(pieds - self.pieds)[..., :2], axis=-1) / dt
+        manque = np.clip(1 - (pieds[..., 2] - PIED_POSE) / corps.garde, 0, 1)
+        self.rase = (vitesse * np.square(manque) * ~contacts).sum(1)
+        self.pieds = pieds.copy()
+        # la jambe en l'air se plie-t-elle pour passer ? de 0 (tendue) à 1 (un radian)
+        flexion = np.clip(-qpos[:, [GENOU_G, GENOU_D]], 0, 1)
+        self.pli = (flexion * ~contacts).sum(1) * (contacts.sum(1) == 1)
+        # la jambe qui porte, plus courte (m) que de quelques degrés de flexion : il marche accroupi
+        court = raccourci(qpos[:, [GENOU_G, GENOU_D]])
+        self.tasse = (np.maximum(court - 0.01, 0) * contacts).sum(1)
+        # ce qu'un pied encaisse au-delà d'une fois et demie le poids du corps
+        self.choc = np.maximum(capteurs[:, :, CONTACTS].max(1) / corps.poids - 1.5, 0).sum(1)
+        # mains loin du corps, ou plus haut que la taille (repère du torse, en m)
+        mains = capteurs[:, -1, MAINS].reshape(-1, 2, 3)
+        self.bras = (np.square(np.maximum(np.abs(mains[..., 1]) - 0.30, 0))
+                     + np.square(np.maximum(mains[..., 2] + 0.25, 0))).sum(1)
+
+    def _foulee(self, qpos, contacts, dt):
         self.decale += (qpos[:, HANCHE_D] - qpos[:, HANCHE_G] - self.decale) * dt / 1.0
         pose = contacts > 0
         se_pose = pose & (self.en_l_air > 0)
-        # chaque pied qui se repose est noté sur le temps qu'il a passé en l'air :
-        # moins de 0,3 s coûte, plus rapporte (0,5 s au plus)
-        self.foulee = (se_pose * (np.minimum(self.en_l_air, 0.5) - 0.3)).sum(1)
+        # chaque pied qui se repose est noté sur le temps qu'il a passé en l'air
+        self.vol = (se_pose * np.minimum(self.en_l_air, 0.5)).sum(1)
+        self.poses = se_pose.sum(1)
         self.en_l_air = np.where(pose, 0, self.en_l_air + dt)
         self.au_sol = np.where(pose, self.au_sol + dt, 0)
         # durée de l'appui en cours quand un seul pied touche le sol (0,4 s au plus)
@@ -97,6 +144,8 @@ class Corps:
         bas, haut = modele.jnt_range[1:].T
         marge = 0.05 * (haut - bas)
         self.bas, self.haut = bas + marge, haut - marge
+        self.poids = modele.body_subtreemass[1] * 9.81
+        self.garde = 0.10       # hauteur (m) à laquelle un pied qui avance ne rase plus le sol
 
 
 def recompense(qpos_avant, qpos, qvel_sous_pas, commande, chute, memoire, corps, dt, cfg):
@@ -120,9 +169,17 @@ def recompense(qpos_avant, qpos, qvel_sous_pas, commande, chute, memoire, corps,
         "bassin": -cfg["bassin"] * np.square(cap + qpos[:, TAILLE_TORSION]),
         "ecart": -cfg["ecart"] * np.square(qpos[:, HANCHES_LATERALES]).sum(-1),
         "butees": -cfg["butees"] * butees,
+        "saccades": -cfg["saccades"] * memoire.saccade,
+        "penche": -cfg["penche"] * (1 - np.square(rot[:, 2, 2])),
+        "buste": -cfg["buste"] * np.square(qvel_sous_pas[:, :, 3:6]).sum(-1).mean(-1),
+        "rase": -cfg["rase"] * memoire.rase,
+        "pli": cfg["pli"] * memoire.pli * np.clip(v[:, 0], 0, cible) / cible,
+        "tasse": -cfg["tasse"] * memoire.tasse,
+        "chocs": -cfg["chocs"] * memoire.choc,
+        "bras": -cfg["bras"] * memoire.bras,
     }
     detail = {k: x * dt for k, x in detail.items()}
-    detail["foulee"] = cfg["foulee"] * memoire.foulee
+    detail["foulee"] = cfg["foulee"] * (memoire.vol - cfg["vol_min"] * memoire.poses)
     detail["chute"] = -cfg["chute"] * chute
     return sum(detail.values()), detail, puissance
 
