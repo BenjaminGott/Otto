@@ -12,6 +12,8 @@ import numpy as np
 ROBOT_XML = Path(__file__).with_name("robot.xml")
 
 NQ, NV, NU = 28, 27, 21
+HANCHE_D, HANCHE_G = 7 + 5, 7 + 11       # flexion des hanches dans qpos
+TAILLE_TORSION = 7                       # rotation du bassin par rapport au torse
 TAILLE_OBS = 21 + 21 + 3 + 2 + 3 + 3 + 2 + 1
 DUREE_SIGNAL = 1.0      # secondes
 
@@ -58,7 +60,16 @@ def tombe(qpos, hauteur_sol, cfg_sim):
             | (rot[:, 2, 2] < cfg_sim["redressement_min"]))
 
 
-def recompense(qpos_avant, qpos, qvel_sous_pas, commande, engrenage, dt, cfg):
+def decalage(qpos, moyenne, dt):
+    """Moyenne glissante, sur environ une seconde, de l'écart entre les hanches.
+
+    Proche de zéro si chaque jambe passe devant à son tour ; loin de zéro si
+    c'est toujours la même.
+    """
+    return moyenne + (qpos[:, HANCHE_D] - qpos[:, HANCHE_G] - moyenne) * dt / 1.0
+
+
+def recompense(qpos_avant, qpos, qvel_sous_pas, commande, decale, engrenage, dt, cfg):
     """Points gagnés pendant un pas de décision. Rend le total et le détail."""
     rot = _rotation(qpos[:, 3:7])
     v = (qpos[:, :2] - qpos_avant[:, :2]) / dt
@@ -70,6 +81,8 @@ def recompense(qpos_avant, qpos, qvel_sous_pas, commande, engrenage, dt, cfg):
         "debout": cfg["debout"] * np.clip(rot[:, 2, 2], 0, 1),
         "energie": -cfg["energie"] * puissance,
         "effort": -cfg["effort"] * np.square(commande).sum(-1),
+        "boiter": -cfg["boiter"] * np.square(decale),
+        "bassin": -cfg["bassin"] * np.square(cap + qpos[:, TAILLE_TORSION]),
         "derive": -cfg["derive"] * (np.square(v[:, 1]) + np.square(cap)),
     }
     detail = {k: x * dt for k, x in detail.items()}

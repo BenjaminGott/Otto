@@ -11,13 +11,10 @@ from mujoco import rollout
 from stable_baselines3.common.vec_env import VecEnv
 
 from . import physique
-from .physique import NQ, NU, NV
+from .physique import HANCHE_D, HANCHE_G, NQ, NU, NV
 
 ESPACE_OBS = gym.spaces.Box(-10, 10, (physique.TAILLE_OBS,), np.float32)
 ESPACE_ACTION = gym.spaces.Box(-1, 1, (NU,), np.float32)
-
-
-HANCHE_D, HANCHE_G = 7 + 5, 7 + 11       # flexion des hanches dans qpos
 
 
 def _sol_plat(x, y):
@@ -60,6 +57,7 @@ class RobotsParalleles(VecEnv):
         self.force_torse = np.zeros((n, 3))      # poussée extérieure (N), pour les tests
         self.pas = np.zeros(n, int)
         self.pied = np.ones(n)
+        self.decale = np.zeros(n)
         self.total = np.zeros(n)
         self.x0 = np.zeros(n)
         self._torse = self.modele.body("torso").id
@@ -82,6 +80,7 @@ class RobotsParalleles(VecEnv):
         self.pas[i] = 0
         self.pied[i] = self.rng.choice([-1.0, 1.0], len(i))
         self.total[i] = 0
+        self.decale[i] = 0
         self.x0[i] = qpos[:, 0]
 
     def reset(self):
@@ -116,8 +115,9 @@ class RobotsParalleles(VecEnv):
         avant = self.qpos.copy()
         self.etat = etats[:, -1].copy()
         self.contacts = (capteurs[:, -1] > 1.0).astype(float)
+        self.decale = physique.decalage(self.qpos, self.decale, self.dt)
         rec, detail, puissance = physique.recompense(
-            avant, self.qpos, etats[:, :, 1 + NQ:], u, self.engrenage, self.dt,
+            avant, self.qpos, etats[:, :, 1 + NQ:], u, self.decale, self.engrenage, self.dt,
             self.cfg["recompense"])
         self.pas += 1
         self.total += rec
@@ -183,6 +183,7 @@ class BipedariumEnv(gym.Env):
         self.contacts = np.ones((1, 2))
         self.pied = self.np_random.choice([-1.0, 1.0], 1)
         self.pas = 0
+        self.decale = np.zeros(1)
         return self._obs(), {}
 
     def _obs(self):
@@ -201,8 +202,9 @@ class BipedariumEnv(gym.Env):
             vitesses.append(d.qvel[:NV].copy())
         self.contacts = (d.sensordata[None, :2] > 1.0).astype(float)
         qpos = d.qpos[None, :NQ]
+        self.decale = physique.decalage(qpos, self.decale, self.dt)
         rec, detail, puissance = physique.recompense(
-            avant, qpos, np.array(vitesses)[None], u[None], self.engrenage, self.dt,
+            avant, qpos, np.array(vitesses)[None], u[None], self.decale, self.engrenage, self.dt,
             self.cfg["recompense"])
         self.pas += 1
         chute = bool(physique.tombe(qpos, self.hauteur_sol(qpos[:, 0], qpos[:, 1]), self.cfg_sim)[0])

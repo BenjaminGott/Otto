@@ -13,32 +13,41 @@ simulation:
   bousculade_tous_les_s: 3 # en moyenne
 
 recompense:                # points par seconde
-  avancer: 2.0             # proportionnel à la vitesse, plafonné à la vitesse cible
+  avancer: 0.5             # proportionnel à la vitesse, plafonné à la vitesse cible
   vitesse_cible: 1.2       # m/s, le pas d'un piéton
-  debout: 2.0              # tant que le torse reste haut, multiplié par son redressement
+  debout: 3.0              # tant que le torse reste haut, multiplié par son redressement
   energie: 0.0003          # par watt dépensé dans les articulations
   effort: 0.005            # par unité de commande au carré (somme sur les 21 moteurs)
+  bassin: 0.0              # bassin tourné ailleurs que vers l'avant (marche en crabe), au carré
+  boiter: 0.0              # si c'est toujours la même jambe qui passe devant
   derive: 1.0              # vitesse latérale au carré + cap au carré
 
 # Les règles changent en route : d'abord tenir debout, puis avancer, puis
 # avancer sans gaspiller. Tout exiger dès le départ le fait plonger en avant.
+# Une phase commence `apres` tant de pas dans la précédente, et seulement si une
+# part `debout_min` des robots tient debout jusqu'au bout.
 phases:
-  - a_partir_de: 8000000
+  - apres: 0
+    debout_min: 0.9
     change:
-      recompense: {avancer: 4.0, debout: 1.0}
-  - a_partir_de: 14000000
+      recompense: {avancer: 4.0, debout: 2.0, bassin: 3.0, boiter: 3.0}
+  - apres: 6000000
+    debout_min: 0.85
     change:
       recompense: {energie: 0.001, effort: 0.01}
       simulation: {bousculade: 0.3}
-  - a_partir_de: 20000000
+  - apres: 6000000
+    debout_min: 0.85
     change:
       recompense: {energie: 0.002, effort: 0.02}
       simulation: {bousculade: 0.5}
-      ppo: {entropie: 0.003}
-  - a_partir_de: 30000000
+      ppo: {entropie: 0.002}
+  - apres: 8000000
+    debout_min: 0.85
     change:
       recompense: {energie: 0.003, effort: 0.03}
-  - a_partir_de: 50000000
+  - apres: 15000000
+    debout_min: 0.85
     change:
       ppo: {entropie: 0.0}
       reseau: {bruit_max: 0.2}
@@ -57,7 +66,7 @@ ppo:
   gamma: 0.99
   gae_lambda: 0.95
   clip: 0.2
-  entropie: 0.006
+  entropie: 0.003
   taux_apprentissage: 5.0e-4
   kl_cible: 0.015          # le taux d'apprentissage s'ajuste pour rester autour
   pas_total: 60000000

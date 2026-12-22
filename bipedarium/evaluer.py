@@ -15,7 +15,7 @@ def evaluer(modele_ppo, cfg, n=32, seed=1234, duree_s=None, env=None, poussee=No
     n = env.num_envs
     vivant = np.ones(n, bool)
     distance, temps, total, energie = (np.zeros(n) for _ in range(4))
-    contacts, traj = [], []
+    contacts, traj, decale = [], [], []
     for k in range(env.pas_max):
         t = k * env.dt
         if poussee is not None:
@@ -28,6 +28,7 @@ def evaluer(modele_ppo, cfg, n=32, seed=1234, duree_s=None, env=None, poussee=No
         energie += env.puissance * env.dt * vivant
         contacts.append(np.where(vivant[:, None], env.contacts, np.nan))
         traj.append(np.where(vivant[:, None], env.qpos[:, :2], np.nan))
+        decale.append(np.where(vivant, env.decale, np.nan))
         for i in np.flatnonzero(fini & vivant):
             distance[i] = infos[i]["episode"]["distance"]
             temps[i] = infos[i]["episode"]["t"]
@@ -40,5 +41,5 @@ def evaluer(modele_ppo, cfg, n=32, seed=1234, duree_s=None, env=None, poussee=No
         "distance": distance, "temps": temps, "recompense": total,
         "debout": temps >= env.pas_max * env.dt - 1e-6,
         "cout_transport": energie / (masse * 9.81 * np.maximum(distance, 0.1)),
-        "contacts": np.array(contacts), "trajectoire": np.array(traj),
+        "decalage": np.array(decale), "contacts": np.array(contacts), "trajectoire": np.array(traj),
     }

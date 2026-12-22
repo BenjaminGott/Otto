@@ -114,7 +114,7 @@ def test_avancer_rapporte_plus_que_rester_plante():
     q0[:, 2], q0[:, 3] = 1.28, 1
     q1 = q0.copy()
     q1[:, 0] = .03
-    arg = (np.zeros((1, 5, NV)), np.zeros((1, 21)), np.ones(21), .025, CFG["recompense"])
+    arg = (np.zeros((1, 5, NV)), np.zeros((1, 21)), np.zeros(1), np.ones(21), .025, CFG["recompense"])
     assert physique.recompense(q0, q1, *arg)[0] > physique.recompense(q0, q0, *arg)[0]
 
 

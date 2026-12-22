@@ -79,6 +79,7 @@ def endurance(ppo, cfg, n, duree_s=60):
         "derive_laterale": float(np.nanmean(np.abs(np.where(np.isfinite(traj[-1, :, 1]),
                                                             traj[-1, :, 1], np.nan)))),
         "cout_transport": float(np.median(r["cout_transport"])),
+        "decalage_jambes": float(np.nanmean(np.abs(r["decalage"][80:]))),
         "appui_double": float(((g == 1) & (d == 1))[ok].mean()),
         "appui_gauche": float(((g == 1) & (d == 0))[ok].mean()),
         "appui_droit": float(((g == 0) & (d == 1))[ok].mean()),

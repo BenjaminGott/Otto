@@ -8,6 +8,7 @@ Relancer la même commande reprend là où l'entraînement s'était arrêté.
 import argparse
 import copy
 import csv
+import json
 import shutil
 import time
 from pathlib import Path
@@ -47,42 +48,64 @@ class TauxAdaptatif(BaseCallback):
         self.model.lr_schedule = lambda _, lr=lr: lr
 
 
-def reglages(cfg, pas):
-    """La configuration en vigueur après un certain nombre de pas (voir phases)."""
+def reglages(cfg, phase):
+    """La configuration en vigueur une fois les `phase` premières phases passées."""
     cfg = copy.deepcopy(cfg)
-    for phase in cfg.get("phases", []):
-        if pas >= phase["a_partir_de"]:
-            for section, valeurs in phase["change"].items():
-                cfg[section].update(valeurs)
+    for p in cfg["phases"][:phase]:
+        for section, valeurs in p["change"].items():
+            cfg[section].update(valeurs)
     return cfg
 
 
 class Phases(BaseCallback):
-    """Change les règles du jeu en cours d'entraînement, comme prévu dans la config."""
+    """Change les règles du jeu en cours de route, quand le robot est prêt.
 
-    def __init__(self, cfg, env):
+    Une phase commence si la précédente a assez duré et si, à la dernière
+    évaluation, assez de robots sont restés debout jusqu'au bout.
+    """
+
+    def __init__(self, cfg, env, sortie):
         super().__init__()
         self.cfg, self.env = cfg, env
+        self.fichier = sortie / "phases.json"
+        self.debuts = json.loads(self.fichier.read_text()) if self.fichier.exists() else []
+        self.reussite = 0.0
 
     def _on_step(self):
         return True
 
+    def _on_training_start(self):
+        self._appliquer()
+
     def _on_rollout_start(self):
-        actuel = reglages(self.cfg, self.model.num_timesteps)
-        if actuel["recompense"] != self.env.cfg["recompense"]:
-            print("Nouvelles règles :", actuel["recompense"], flush=True)
+        if len(self.debuts) == len(self.cfg["phases"]):
+            return
+        pas = self.model.num_timesteps
+        suivante = self.cfg["phases"][len(self.debuts)]
+        if (pas - (self.debuts or [0])[-1] >= suivante["apres"]
+                and self.reussite >= suivante["debout_min"]):
+            self.debuts.append(pas)
+            self.fichier.write_text(json.dumps(self.debuts))
+            self._appliquer()
+            print(f"--- phase {len(self.debuts)} : {suivante['change']}", flush=True)
+
+    def _appliquer(self):
+        actuel = reglages(self.cfg, len(self.debuts))
         self.env.cfg, self.env.cfg_sim = actuel, actuel["simulation"]
         self.model.ent_coef = actuel["ppo"]["entropie"]
+        self.bruit_max = float(np.log(actuel["reseau"]["bruit_max"]))
+
+    def _on_rollout_end(self):
         with torch.no_grad():
-            self.model.policy.log_std.clamp_(max=float(np.log(actuel["reseau"]["bruit_max"])))
+            self.model.policy.log_std.clamp_(max=self.bruit_max)
 
 
 class Suivi(BaseCallback):
     """Évalue le robot régulièrement, note les chiffres, garde chaque étape."""
 
-    def __init__(self, cfg, sortie):
+    def __init__(self, cfg, sortie, phases):
         super().__init__()
-        self.cfg, self.sortie = cfg, sortie
+        self.cfg, self.sortie, self.phases = cfg, sortie, phases
         self.tous_les = cfg["suivi"]["evaluer_tous_les"]
         self.journal = sortie / "journal.csv"
         self.prochain = 0
@@ -102,7 +125,7 @@ class Suivi(BaseCallback):
     def mesurer(self):
         pas = self.model.num_timesteps
         # toujours noté avec les règles finales, pour que la courbe soit comparable
-        r = evaluer(self.model, reglages(self.cfg, 10 ** 12), n=self.cfg["suivi"]["robots_evaluation"],
+        r = evaluer(self.model, reglages(self.cfg, len(self.cfg["phases"])), n=self.cfg["suivi"]["robots_evaluation"],
                     duree_s=self.cfg["suivi"]["duree_s"])
         ligne = {
             "pas": pas,
@@ -114,7 +137,10 @@ class Suivi(BaseCallback):
             "cout_transport": np.median(r["cout_transport"]),
             "bruit": float(self.model.policy.log_std.detach().exp().mean()),
         }
+        self.phases.reussite = ligne["reussite"]
         neuf = not self.journal.exists()
+        if not neuf and self.journal.read_text().splitlines()[-1].startswith(f"{pas},"):
+            return                          # reprise : cette étape est déjà notée
         with self.journal.open("a", newline="") as f:
             w = csv.DictWriter(f, ligne)
             if neuf:
@@ -181,11 +207,12 @@ def main():
             env.rng = np.random.default_rng([cfg["seed"], ancien.num_timesteps])
         print(f"Départ depuis {source} ({modele.num_timesteps} pas)", flush=True)
 
-    suivi = Suivi(cfg, sortie)
+    phases = Phases(cfg, env, sortie)
+    suivi = Suivi(cfg, sortie, phases)
     total = int(a.pas or cfg["ppo"]["pas_total"])
     if modele.num_timesteps < total:
         modele.learn(total - modele.num_timesteps, reset_num_timesteps=False,
-                     callback=[Phases(cfg, env), TauxAdaptatif(cfg["ppo"]["kl_cible"]), suivi])
+                     callback=[suivi, phases, TauxAdaptatif(cfg["ppo"]["kl_cible"])])
     suivi.mesurer()
 
 
