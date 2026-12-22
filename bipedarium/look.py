@@ -134,7 +134,7 @@ def _decor(spec, terrain):
     spec.visual.global_.offwidth, spec.visual.global_.offheight = 2560, 1440
     spec.visual.quality.shadowsize = 4096
     spec.visual.map.fogstart, spec.visual.map.fogend = 9, 26
-    spec.visual.map.shadowclip = 2.5
+    spec.visual.map.shadowclip = 3.5
     spec.visual.map.zfar = 60
     spec.visual.rgba.fog = spec.visual.rgba.haze = [.78, .80, .82, 1]
     spec.visual.headlight.ambient = [.38, .38, .40]
