@@ -1,4 +1,4 @@
-"""Le film des progrès et le GIF principal.
+"""Le film des progrès et les GIF.
 
     python -m bipedarium.film
 
@@ -6,6 +6,7 @@ Les étapes montrées sont listées dans config/film.yaml.
 """
 
 import argparse
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -26,6 +27,7 @@ def main():
     a.add_argument("--film", default="config/film.yaml")
     a.add_argument("--sortie", default="medias")
     a.add_argument("--seulement", choices=["gif", "film"])
+    a.add_argument("--gif", nargs="*", help="ne refaire que ces GIF")
     a.add_argument("--hauteur", type=int, default=1080)
     a = a.parse_args()
     cfg = yaml.safe_load(Path(a.config).read_text())
@@ -44,14 +46,17 @@ def main():
                            poussees=[tuple(p) for p in e.get("poussees", [])])
 
     if a.seulement != "film":
-        g = film["gif"]
-        etapes = [e for e in film["etapes"] if e["nom"] in g["etapes"]]
-        n = round(g["duree"] * IPS)
-        plan = Plan([prise(e, g["duree"]) for e in etapes],
-                    [heures(e["pas"], cfg) for e in etapes], g["courts"], n,
-                    camera=dict(distance=g.get("recul", 3.6)))
-        video = tourner([plan], sortie / "etapes.mp4", taille=(g["largeur"], g["hauteur"]), pas=2)
-        en_gif(video, sortie / "etapes.gif", largeur=g["largeur"])
+        plans = {e["nom"]: e for e in film["etapes"] + film["epreuves"]}
+        for g in film["gifs"]:
+            if a.gif and g["sortie"] not in a.gif:
+                continue
+            titres, sous_titres = zip(*g["titres"])
+            plan = Plan([prise(plans[nom], g["duree"]) for nom in g["plans"]], titres, sous_titres,
+                        round(g["duree"] * IPS), camera=dict(distance=g["recul"]))
+            with tempfile.TemporaryDirectory() as tmp:
+                video = tourner([plan], Path(tmp) / "gif.mp4", taille=tuple(g["taille"]), pas=2)
+                en_gif(video, sortie / f"{g['sortie']}.gif", largeur=g["taille"][0],
+                       ips=g.get("ips", 20))
 
     if a.seulement != "gif":
         plans = []

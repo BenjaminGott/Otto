@@ -18,10 +18,24 @@ epreuves:
   - {nom: Descente à 6 degrés, detail: "Jamais vue à l'entraînement", modele: modeles/marche.zip, duree: 8, graine: 2, terrain: pente, valeur: -6}
   - {nom: Sol bosselé, detail: "Creux et bosses de 8 cm, jamais vus à l'entraînement", modele: modeles/marche.zip, duree: 10, graine: 2, terrain: bosses, valeur: 0.08}
 
-gif:
-  etapes: [Il s'écroule, "Il tient debout, sans oser bouger", Il piétine, Il marche]
-  courts: [Il s'écroule, Il n'ose pas bouger, Il piétine, Il marche]
-  duree: 8
-  largeur: 1200
-  hauteur: 480
-  recul: 3.7
+# Les GIF : des plans du film côte à côte. titres : [titre, sous-titre] pour chacun.
+gifs:
+  - sortie: etapes
+    duree: 8
+    taille: [1200, 480]
+    recul: 3.7
+    plans: [Il s'écroule, "Il tient debout, sans oser bouger", Il piétine, Il marche]
+    titres: [[Premier essai, Il s'écroule], [63 h d'essais, Il n'ose pas bouger], [146 h d'essais, Il piétine], [487 h d'essais, Il marche]]
+  - sortie: epreuves
+    ips: 12                # plus léger : GitHub affiche mal les images de plus de 10 Mo
+    duree: 7
+    taille: [1200, 480]
+    recul: 3.7
+    plans: [Poussé dans le dos, Poussé de côté, Montée à 4 degrés, Sol bosselé]
+    titres: [[Poussé, 150 N dans le dos], [Poussé, 100 N de côté], [En montée, 4 degrés], [Sol bosselé, Bosses de 8 cm]]
+  - sortie: triches
+    duree: 5
+    taille: [900, 480]
+    recul: 3.7
+    plans: ["Triche : le crabe", "Triche : le patineur", Il se jette en avant]
+    titres: [[Le crabe, Il avance de côté], [Le patineur, Il glisse en vibrant], [Le plongeon, Il se jette en avant]]
