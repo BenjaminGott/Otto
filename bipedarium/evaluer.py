@@ -47,3 +47,48 @@ def evaluer(modele_ppo, cfg, n=32, seed=1234, duree_s=None, env=None, poussee=No
         "cout_transport": energie / (masse * 9.81 * np.maximum(distance, 0.1)),
         "decalage": np.array(decale), "contacts": contacts, "trajectoire": np.array(traj),
     }
+
+
+def noter(dossier, cfg, sortie, n=64):
+    """Rejoue toutes les sauvegardes d'un dossier et note chacune à l'identique."""
+    import csv
+    from pathlib import Path
+
+    from stable_baselines3 import PPO
+
+    champs = None
+    with open(sortie, "w", newline="") as f:
+        for chemin in sorted(Path(dossier).glob("*.zip")):
+            r = evaluer(PPO.load(chemin, device="cpu"), cfg, n=n, duree_s=cfg["suivi"]["duree_s"])
+            ligne = {
+                "pas": int(chemin.stem), "distance": r["distance"].mean(),
+                "distance_min": r["distance"].min(), "distance_max": r["distance"].max(),
+                "temps_debout": r["temps"].mean(), "reussite": r["debout"].mean(),
+                "recompense": r["recompense"].mean(), "cadence": np.median(r["cadence"]),
+                "cout_transport": np.median(r["cout_transport"]),
+            }
+            if champs is None:
+                champs = csv.DictWriter(f, ligne)
+                champs.writeheader()
+            champs.writerow({k: round(float(v), 4) if k != "pas" else v for k, v in ligne.items()})
+            f.flush()
+
+
+if __name__ == "__main__":
+    import argparse
+    from pathlib import Path
+
+    import torch
+    import yaml
+
+    from .entrainer import reglages
+
+    a = argparse.ArgumentParser(description="Note toutes les étapes sauvegardées d'un entraînement.")
+    a.add_argument("--dossier", default="runs/marche/etapes")
+    a.add_argument("--config", default="config/marche.yaml")
+    a.add_argument("--sortie", default="resultats/journal.csv")
+    a = a.parse_args()
+    torch.set_num_threads(1)
+    cfg = yaml.safe_load(Path(a.config).read_text())
+    Path(a.sortie).parent.mkdir(parents=True, exist_ok=True)
+    noter(a.dossier, reglages(cfg, len(cfg["phases"])), a.sortie)

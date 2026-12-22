@@ -67,10 +67,13 @@ class Memoire:
     def __init__(self, n):
         self.decale = np.zeros(n)          # quelle jambe est devant, en moyenne sur 1 s
         self.en_l_air = np.zeros((n, 2))   # depuis combien de temps (s) chaque pied vole
+        self.au_sol = np.zeros((n, 2))     # ou repose par terre
         self.foulee = np.zeros(n)
+        self.appui = np.zeros(n)
 
     def oublier(self, i):
-        self.decale[i], self.en_l_air[i], self.foulee[i] = 0, 0, 0
+        self.decale[i], self.foulee[i], self.appui[i] = 0, 0, 0
+        self.en_l_air[i], self.au_sol[i] = 0, 0
 
     def noter(self, qpos, contacts, dt):
         self.decale += (qpos[:, HANCHE_D] - qpos[:, HANCHE_G] - self.decale) * dt / 1.0
@@ -80,6 +83,10 @@ class Memoire:
         # moins de 0,3 s coûte, plus rapporte (0,5 s au plus)
         self.foulee = (se_pose * (np.minimum(self.en_l_air, 0.5) - 0.3)).sum(1)
         self.en_l_air = np.where(pose, 0, self.en_l_air + dt)
+        self.au_sol = np.where(pose, self.au_sol + dt, 0)
+        # durée de l'appui en cours quand un seul pied touche le sol (0,4 s au plus)
+        duree = np.maximum(self.en_l_air, self.au_sol).min(1)
+        self.appui = np.minimum(duree, 0.4) * (pose.sum(1) == 1)
 
 
 class Corps:
@@ -107,6 +114,8 @@ def recompense(qpos_avant, qpos, qvel_sous_pas, commande, chute, memoire, corps,
         "energie": -cfg["energie"] * puissance,
         "effort": -cfg["effort"] * np.square(commande).sum(-1),
         "derive": -cfg["derive"] * (np.square(v[:, 1]) + np.square(cap)),
+        "appui": cfg["appui"] * memoire.appui,
+        "envol": -cfg["envol"] * (memoire.au_sol.sum(1) == 0),
         "boiter": -cfg["boiter"] * np.square(memoire.decale),
         "bassin": -cfg["bassin"] * np.square(cap + qpos[:, TAILLE_TORSION]),
         "ecart": -cfg["ecart"] * np.square(qpos[:, HANCHES_LATERALES]).sum(-1),
