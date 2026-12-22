@@ -28,6 +28,7 @@ def test_un_robot_ou_plusieurs_meme_resultat():
     seul.reset(seed=0)
     foule.reset()
     seul.donnees.qpos[:], seul.donnees.qvel[:] = foule.qpos[1], foule.qvel[1]
+    seul.pied = foule.pied[1:2]
     rng = np.random.default_rng(0)
     for _ in range(15):
         a = rng.uniform(-.5, .5, (3, 21)).astype(np.float32)
@@ -76,6 +77,7 @@ def test_miroir_observation_et_physique():
     env.reset()
     q, v, c = _miroir(env.qpos, env.qvel, env.contacts, modele)
     image.etat[:, 1:1 + NQ], image.etat[:, 1 + NQ:], image.contacts[:] = q, v, c
+    image.pied = -env.pied
     rng = np.random.default_rng(2)
     for _ in range(8):
         a = rng.uniform(-.4, .4, (4, 21))

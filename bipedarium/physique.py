@@ -12,7 +12,8 @@ import numpy as np
 ROBOT_XML = Path(__file__).with_name("robot.xml")
 
 NQ, NV, NU = 28, 27, 21
-TAILLE_OBS = 21 + 21 + 3 + 2 + 3 + 3 + 2
+TAILLE_OBS = 21 + 21 + 3 + 2 + 3 + 3 + 2 + 1
+DUREE_SIGNAL = 1.0      # secondes
 
 
 def charger_modele():
@@ -29,7 +30,13 @@ def _rotation(quat):
     ], axis=1).reshape(-1, 3, 3)
 
 
-def observer(qpos, qvel, contacts):
+def observer(qpos, qvel, contacts, pied, temps):
+    """pied : +1 ou -1, tiré au sort à chaque essai et visible la première seconde.
+
+    Debout les pieds joints, un robot parfaitement symétrique n'a aucune raison
+    de partir du pied droit plutôt que du gauche, et il tombe en hésitant. Ce
+    signal tranche ; il ne dit rien du mouvement à faire.
+    """
     rot = _rotation(qpos[:, 3:7])
     cap = np.arctan2(rot[:, 1, 0], rot[:, 0, 0])
     vitesse = np.einsum("nji,nj->ni", rot, qvel[:, :3])  # dans le repère du torse
@@ -41,6 +48,7 @@ def observer(qpos, qvel, contacts):
         vitesse,
         qvel[:, 3:6] * 0.25,
         contacts,
+        (pied * (temps < DUREE_SIGNAL))[:, None],
     ], axis=1).astype(np.float32).clip(-10, 10)
 
 
@@ -90,6 +98,7 @@ def _symetries(modele):
         (np.arange(3), np.array([1, -1, 1])),      # vitesse
         (np.arange(3), np.array([-1, 1, -1])),     # rotation
         (np.array([1, 0]), np.ones(2)),            # contacts
+        (np.arange(1), np.array([-1])),            # pied de départ
     ]
     perm, signe, debut = [], [], 0
     for p, s in blocs:

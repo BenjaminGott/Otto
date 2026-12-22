@@ -17,18 +17,23 @@ ESPACE_OBS = gym.spaces.Box(-10, 10, (physique.TAILLE_OBS,), np.float32)
 ESPACE_ACTION = gym.spaces.Box(-1, 1, (NU,), np.float32)
 
 
+HANCHE_D, HANCHE_G = 7 + 5, 7 + 11       # flexion des hanches dans qpos
+
+
 def _sol_plat(x, y):
     return np.zeros_like(x)
 
 
 def pose_de_depart(rng, n, cfg_sim, hauteur_sol):
-    """Debout, bras le long du corps, avec un léger désordre."""
+    """Debout, un pied un peu devant l'autre, avec un léger désordre."""
     bruit = cfg_sim["bruit_depart"]
     qpos = np.zeros((n, NQ))
     qpos[:, 3] = 1.0
     qpos[:, 7:] = rng.uniform(-bruit, bruit, (n, NQ - 7))
-    # le genou ne se plie que dans un sens (valeurs négatives)
-    qpos[:, 2] = 1.285 + hauteur_sol(qpos[:, 0], qpos[:, 1])
+    ecart = rng.uniform(-1, 1, n) * cfg_sim["ecart_pieds"]
+    qpos[:, HANCHE_D] += ecart
+    qpos[:, HANCHE_G] -= ecart
+    qpos[:, 2] = 1.285 - 0.8 * (1 - np.cos(ecart)) + hauteur_sol(qpos[:, 0], qpos[:, 1])
     qvel = rng.uniform(-bruit, bruit, (n, NV))
     qvel[:, 0] += rng.uniform(0, cfg_sim["elan_depart"], n)
     return qpos, qvel
@@ -36,7 +41,7 @@ def pose_de_depart(rng, n, cfg_sim, hauteur_sol):
 
 class RobotsParalleles(VecEnv):
     def __init__(self, cfg, n, seed=0, modele=None, hauteur_sol=_sol_plat, fils=4,
-                 duree_max_s=None):
+                 duree_max_s=None, bousculer=False):
         super().__init__(n, ESPACE_OBS, ESPACE_ACTION)
         self.cfg, self.cfg_sim = cfg, cfg["simulation"]
         self.modele = modele if modele is not None else physique.charger_modele()
@@ -54,10 +59,12 @@ class RobotsParalleles(VecEnv):
         self.contacts = np.zeros((n, 2))
         self.force_torse = np.zeros((n, 3))      # poussée extérieure (N), pour les tests
         self.pas = np.zeros(n, int)
+        self.pied = np.ones(n)
         self.total = np.zeros(n)
         self.x0 = np.zeros(n)
         self._torse = self.modele.body("torso").id
         self._actions = None
+        self.bousculer = bousculer
 
     @property
     def qpos(self):
@@ -73,18 +80,29 @@ class RobotsParalleles(VecEnv):
         self.elan[i] = 0
         self.contacts[i] = 1
         self.pas[i] = 0
+        self.pied[i] = self.rng.choice([-1.0, 1.0], len(i))
         self.total[i] = 0
         self.x0[i] = qpos[:, 0]
 
     def reset(self):
         self._relancer(np.arange(self.num_envs))
-        return physique.observer(self.qpos, self.qvel, self.contacts)
+        return self._obs()
+
+    def _obs(self):
+        return physique.observer(self.qpos, self.qvel, self.contacts, self.pied, self.pas * self.dt)
 
     def step_async(self, actions):
         self._actions = np.clip(actions, -1, 1).astype(float)
 
     def step_wait(self):
         n, u = self.num_envs, self._actions
+        if self.bousculer and self.cfg_sim["bousculade"]:
+            # de temps en temps, un coup d'épaule dans une direction au hasard
+            i = np.flatnonzero(self.rng.random(n) < self.dt / self.cfg_sim["bousculade_tous_les_s"])
+            angle = self.rng.uniform(0, 2 * np.pi, len(i))
+            force = self.rng.uniform(0, self.cfg_sim["bousculade"], len(i))
+            self.qvel[i, 0] += force * np.cos(angle)
+            self.qvel[i, 1] += force * np.sin(angle)
         if self.force_torse.any():
             xfrc = np.zeros((n, self.modele.nbody, 6))
             xfrc[:, self._torse, :3] = self.force_torse
@@ -107,7 +125,7 @@ class RobotsParalleles(VecEnv):
         chute = physique.tombe(self.qpos, self.hauteur_sol(self.qpos[:, 0], self.qpos[:, 1]),
                                self.cfg_sim)
         fini = chute | (self.pas >= self.pas_max)
-        obs = physique.observer(self.qpos, self.qvel, self.contacts)
+        obs = self._obs()
         infos = [{} for _ in range(n)]
         i = np.flatnonzero(fini)
         if len(i):
@@ -121,7 +139,7 @@ class RobotsParalleles(VecEnv):
                                 "distance": self.qpos[j, 0] - self.x0[j]},
                 }
             self._relancer(i)
-            obs[i] = physique.observer(self.qpos[i], self.qvel[i], self.contacts[i])
+            obs[i] = self._obs()[i]
         return obs, rec.astype(np.float32), fini, infos
 
     def close(self):
@@ -163,12 +181,14 @@ class BipedariumEnv(gym.Env):
         qpos, qvel = pose_de_depart(self.np_random, 1, self.cfg_sim, self.hauteur_sol)
         self.donnees.qpos[:NQ], self.donnees.qvel[:NV] = qpos[0], qvel[0]
         self.contacts = np.ones((1, 2))
+        self.pied = self.np_random.choice([-1.0, 1.0], 1)
         self.pas = 0
         return self._obs(), {}
 
     def _obs(self):
         d = self.donnees
-        return physique.observer(d.qpos[None, :NQ], d.qvel[None, :NV], self.contacts)[0]
+        return physique.observer(d.qpos[None, :NQ], d.qvel[None, :NV], self.contacts,
+                                 self.pied, np.array([self.pas * self.dt]))[0]
 
     def step(self, action, force_torse=None):
         d = self.donnees

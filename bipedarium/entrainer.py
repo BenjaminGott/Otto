@@ -71,8 +71,10 @@ class Phases(BaseCallback):
         actuel = reglages(self.cfg, self.model.num_timesteps)
         if actuel["recompense"] != self.env.cfg["recompense"]:
             print("Nouvelles règles :", actuel["recompense"], flush=True)
-        self.env.cfg = actuel
+        self.env.cfg, self.env.cfg_sim = actuel, actuel["simulation"]
         self.model.ent_coef = actuel["ppo"]["entropie"]
+        with torch.no_grad():
+            self.model.policy.log_std.clamp_(max=float(np.log(actuel["reseau"]["bruit_max"])))
 
 
 class Suivi(BaseCallback):
@@ -100,7 +102,8 @@ class Suivi(BaseCallback):
     def mesurer(self):
         pas = self.model.num_timesteps
         # toujours noté avec les règles finales, pour que la courbe soit comparable
-        r = evaluer(self.model, reglages(self.cfg, 10 ** 12), n=self.cfg["suivi"]["robots_evaluation"])
+        r = evaluer(self.model, reglages(self.cfg, 10 ** 12), n=self.cfg["suivi"]["robots_evaluation"],
+                    duree_s=self.cfg["suivi"]["duree_s"])
         ligne = {
             "pas": pas,
             "heures_vecues": round(pas * 0.005 * self.cfg["simulation"]["pas_par_action"] / 3600, 2),
@@ -162,7 +165,8 @@ def main():
     torch.set_num_threads(a.fils)
     set_random_seed(cfg["seed"])
 
-    env = RobotsParalleles(cfg, cfg["ppo"]["robots"], seed=cfg["seed"], fils=a.fils)
+    env = RobotsParalleles(cfg, cfg["ppo"]["robots"], seed=cfg["seed"], fils=a.fils,
+                           bousculer=True)
     modele = creer(cfg, env)
     reprise = sortie / "dernier.zip"
     source = reprise if reprise.exists() else a.depuis
