@@ -133,13 +133,12 @@ def test_hauteur_du_terrain(terrain, valeur):
         assert 20 - dist == pytest.approx(float(hauteur(x, y)), abs=.012)
 
 
-def test_seuls_les_vrais_pas_comptent():
-    """Un long appui sur un pied rapporte, piétiner très vite presque rien."""
+def test_pietiner_coute_marcher_rapporte():
     def total(images_par_pas):
         m, somme = physique.Memoire(1), 0
         for k in range(200):
             gauche = (k // images_par_pas) % 2
             m.noter(np.zeros((1, NQ)), np.array([[gauche, 1 - gauche]]), .025)
-            somme += m.foulee()[0]
+            somme += m.foulee[0]
         return somme
-    assert total(16) > 5 * total(2)
+    assert total(2) < -1 and total(16) > 0

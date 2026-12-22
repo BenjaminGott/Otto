@@ -25,7 +25,7 @@ recompense:                # points par seconde
   bassin: 1.0              # bassin tourné ailleurs que vers l'avant (marche en crabe), au carré
   ecart: 1.0               # jambes écartées ou tournées, au carré
   butees: 2.0              # articulations calées à fond contre leur butée (rad)
-  foulee: 0.0              # x durée de l'appui sur un seul pied, 0.4 s au plus (piétinement)
+  foulee: 0.0              # à chaque pied posé : x (temps passé en l'air - 0,3 s), contre le piétinement
   boiter: 0.0              # si c'est toujours la même jambe qui passe devant
 
 # Les règles changent en route : d'abord tenir debout, puis avancer, puis
@@ -36,7 +36,7 @@ phases:
   - apres: 0
     debout_min: 0.9
     change:
-      recompense: {avancer: 4.0, debout: 2.0, bassin: 3.0, boiter: 3.0, foulee: 5.0}
+      recompense: {avancer: 4.0, debout: 2.0, bassin: 3.0, boiter: 3.0, foulee: 2.0}
   - apres: 8000000
     debout_min: 0.85
     change:

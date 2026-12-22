@@ -67,23 +67,19 @@ class Memoire:
     def __init__(self, n):
         self.decale = np.zeros(n)          # quelle jambe est devant, en moyenne sur 1 s
         self.en_l_air = np.zeros((n, 2))   # depuis combien de temps (s) chaque pied vole
-        self.au_sol = np.zeros((n, 2))     # ou repose par terre
+        self.foulee = np.zeros(n)
 
     def oublier(self, i):
-        self.decale[i], self.en_l_air[i], self.au_sol[i] = 0, 0, 0
+        self.decale[i], self.en_l_air[i], self.foulee[i] = 0, 0, 0
 
     def noter(self, qpos, contacts, dt):
         self.decale += (qpos[:, HANCHE_D] - qpos[:, HANCHE_G] - self.decale) * dt / 1.0
         pose = contacts > 0
+        se_pose = pose & (self.en_l_air > 0)
+        # chaque pied qui se repose est noté sur le temps qu'il a passé en l'air :
+        # moins de 0,3 s coûte, plus rapporte (0,5 s au plus)
+        self.foulee = (se_pose * (np.minimum(self.en_l_air, 0.5) - 0.3)).sum(1)
         self.en_l_air = np.where(pose, 0, self.en_l_air + dt)
-        self.au_sol = np.where(pose, self.au_sol + dt, 0)
-
-    def foulee(self, plafond=0.4):
-        """Durée de l'appui en cours sur un seul pied, 0 si les deux pieds sont
-        posés ou en l'air. Des pas minuscules la gardent proche de zéro."""
-        duree = np.maximum(self.en_l_air, self.au_sol).min(1)
-        un_seul = (self.au_sol > 0).sum(1) == 1
-        return np.minimum(duree, plafond) * un_seul
 
 
 class Corps:
@@ -111,13 +107,13 @@ def recompense(qpos_avant, qpos, qvel_sous_pas, commande, chute, memoire, corps,
         "energie": -cfg["energie"] * puissance,
         "effort": -cfg["effort"] * np.square(commande).sum(-1),
         "derive": -cfg["derive"] * (np.square(v[:, 1]) + np.square(cap)),
-        "foulee": cfg["foulee"] * memoire.foulee(),
         "boiter": -cfg["boiter"] * np.square(memoire.decale),
         "bassin": -cfg["bassin"] * np.square(cap + qpos[:, TAILLE_TORSION]),
         "ecart": -cfg["ecart"] * np.square(qpos[:, HANCHES_LATERALES]).sum(-1),
         "butees": -cfg["butees"] * butees,
     }
     detail = {k: x * dt for k, x in detail.items()}
+    detail["foulee"] = cfg["foulee"] * memoire.foulee
     detail["chute"] = -cfg["chute"] * chute
     return sum(detail.values()), detail, puissance
 
