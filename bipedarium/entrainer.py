@@ -87,6 +87,10 @@ class Phases(BaseCallback):
             self.debuts.append(pas)
             self.fichier.write_text(json.dumps(self.debuts))
             self._appliquer()
+            lr = suivante["change"].get("ppo", {}).get("taux_apprentissage")
+            if lr:
+                self.model.learning_rate = lr
+                self.model.lr_schedule = lambda _: lr
             print(f"--- phase {len(self.debuts)} : {suivante['change']}", flush=True)
 
     def _appliquer(self):

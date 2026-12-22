@@ -35,37 +35,38 @@ recompense:                # points par seconde
 # Une phase commence `apres` tant de pas dans la précédente, et seulement si une
 # part `debout_min` des robots tient debout jusqu'au bout.
 phases:
-  # 1. Avancer
+  # 2. Avancer (la phase 1, tenir debout, ce sont les valeurs plus haut)
   - apres: 0
     debout_min: 0.9
     change:
       recompense: {avancer: 4.0, debout: 2.0, bassin: 3.0, boiter: 3.0, appui: 5.0}
-  # 2. Encaisser de petites bousculades
+  # 3. Encaisser de petites bousculades
   - apres: 8000000
     debout_min: 0.85
     change:
       recompense: {energie: 0.001, effort: 0.01}
       simulation: {bousculade: 0.3}
-  # 3. Allonger le pas : viser vite, payer chaque pas bâclé
-  - apres: 4000000
+  # 4. Allonger le pas : viser vite, payer chaque pas bâclé
+  - apres: 4950000
     debout_min: 0.85
     change:
       recompense: {avancer: 6.0, debout: 4.0, bassin: 4.0, appui: 0.0, foulee: 1.0,
                    energie: 0.0003, vitesse_cible: 2.0}
-      ppo: {entropie: 0.004}
-  # 4. Ralentir et économiser
+      ppo: {entropie: 0.004, taux_apprentissage: 3.0e-4}
+  # 5. Ralentir et économiser
   - apres: 27000000
     debout_min: 0.85
     change:
       recompense: {foulee: 2.0, energie: 0.002, effort: 0.02, vitesse_cible: 1.4}
       simulation: {bousculade: 0.5}
-      ppo: {entropie: 0.001}
-  # 5. Marcher au lieu de trotter : toujours un pied au sol
+      ppo: {entropie: 0.001, taux_apprentissage: 3.0e-4}
+  # 6. Marcher au lieu de trotter : toujours un pied au sol
   - apres: 13000000
     debout_min: 0.85
     change:
       recompense: {envol: 5.0, vitesse_cible: 1.2}
       simulation: {bousculade: 0.8}
+      ppo: {taux_apprentissage: 3.0e-4}
 
 reseau:
   couches: [128, 128]
@@ -84,7 +85,7 @@ ppo:
   entropie: 0.003
   taux_apprentissage: 5.0e-4
   kl_cible: 0.015          # le taux d'apprentissage s'ajuste pour rester autour
-  pas_total: 75000000
+  pas_total: 70000000
 
 suivi:
   evaluer_tous_les: 1000000

@@ -48,7 +48,7 @@ def main():
         etapes = [e for e in film["etapes"] if e["nom"] in g["etapes"]]
         n = round(g["duree"] * IPS)
         plan = Plan([prise(e, g["duree"]) for e in etapes],
-                    [heures(e["pas"], cfg) for e in etapes], [e["nom"] for e in etapes], n,
+                    [heures(e["pas"], cfg) for e in etapes], g["courts"], n,
                     camera=dict(distance=g.get("recul", 3.6)))
         video = tourner([plan], sortie / "etapes.mp4", taille=(g["largeur"], g["hauteur"]), pas=2)
         en_gif(video, sortie / "etapes.gif", largeur=g["largeur"])

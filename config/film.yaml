@@ -1,0 +1,27 @@
+# Le montage : quelles sauvegardes montrer, combien de temps, avec quel texte.
+etapes:
+  - {nom: Il s'écroule, pas: 0, modele: modeles/etapes/0000000000.zip, duree: 3.5, graine: 2}
+  - {nom: Il se jette en avant, pas: 3014656, modele: modeles/etapes/0003014656.zip, duree: 4, graine: 2}
+  - {nom: "Il tient debout, sans oser bouger", pas: 9011200, modele: modeles/etapes/0009011200.zip, duree: 5, graine: 2}
+  - {nom: Il piétine, pas: 21004288, modele: modeles/etapes/0021004288.zip, duree: 6, graine: 2}
+  - {nom: Les pas s'allongent, pas: 39026688, modele: modeles/etapes/0039026688.zip, duree: 7, graine: 2}
+  - {nom: Il va trop vite, pas: 49020928, modele: modeles/etapes/0049020928.zip, duree: 6, graine: 2}
+  - {nom: Il marche, pas: 70057984, modele: modeles/marche.zip, duree: 14, graine: 2}
+
+epreuves:
+  - {nom: "Triche : le crabe", detail: "Buste tordu, genoux bloqués, il avance de côté", modele: modeles/triches/crabe.zip, duree: 5, graine: 2}
+  - {nom: "Triche : le patineur", detail: "Jambes écartées, il glisse en faisant vibrer ses chevilles", modele: modeles/triches/patineur.zip, duree: 5, graine: 2}
+  - {nom: Poussé dans le dos, detail: "150 newtons pendant 0,2 s", modele: modeles/marche.zip, duree: 7, graine: 2, poussees: [[3, 0.2, [150, 0, 0]]]}
+  - {nom: Poussé de côté, detail: "100 newtons pendant 0,2 s", modele: modeles/marche.zip, duree: 7, graine: 2, poussees: [[3, 0.2, [0, 100, 0]]]}
+  - {nom: Poussé trop fort, detail: "200 newtons de côté", modele: modeles/marche.zip, duree: 6, graine: 2, poussees: [[3, 0.2, [0, 200, 0]]]}
+  - {nom: Montée à 4 degrés, detail: "Jamais vue à l'entraînement", modele: modeles/marche.zip, duree: 8, graine: 2, terrain: pente, valeur: 4}
+  - {nom: Descente à 6 degrés, detail: "Jamais vue à l'entraînement", modele: modeles/marche.zip, duree: 8, graine: 2, terrain: pente, valeur: -6}
+  - {nom: Sol bosselé, detail: "Creux et bosses de 8 cm, jamais vus à l'entraînement", modele: modeles/marche.zip, duree: 10, graine: 2, terrain: bosses, valeur: 0.08}
+
+gif:
+  etapes: [Il s'écroule, "Il tient debout, sans oser bouger", Il piétine, Il marche]
+  courts: [Il s'écroule, Il n'ose pas bouger, Il piétine, Il marche]
+  duree: 8
+  largeur: 1200
+  hauteur: 480
+  recul: 3.7

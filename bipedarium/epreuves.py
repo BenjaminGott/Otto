@@ -73,8 +73,8 @@ def endurance(ppo, cfg, n, duree_s=60):
         "distance_moyenne": float(r["distance"].mean()),
         "distance_min": float(r["distance"].min()),
         "vitesse": float((r["distance"] / r["temps"]).mean()),
-        "derive_laterale": float(np.nanmean(np.abs(np.where(np.isfinite(traj[-1, :, 1]),
-                                                            traj[-1, :, 1], np.nan)))),
+        # écart à la ligne droite juste avant la fin
+        "derive_laterale": float(np.nanmean(np.abs(traj[-2, :, 1]))),
         "cout_transport": float(np.median(r["cout_transport"])),
         "decalage_jambes": float(np.nanmean(np.abs(r["decalage"][80:]))),
         "appui_double": float(((g == 1) & (d == 1))[ok].mean()),

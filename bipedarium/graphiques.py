@@ -34,25 +34,32 @@ def _lire(journal):
     return {k: [float(x[k]) for x in lignes] for k in lignes[0]}
 
 
-def progres(journal, sortie, etapes=()):
+PHASES = ["tenir debout", "avancer", "encaisser", "allonger le pas", "ralentir", "marcher"]
+
+
+def progres(journal, sortie, phases=()):
     j = _lire(journal)
     x = [p / 1e6 for p in j["pas"]]
     fig, axes = plt.subplots(1, 3, figsize=(13, 4.2), layout="constrained")
     for ax, cle, titre in zip(axes, ("distance", "temps_debout", "recompense"),
                               ("Distance parcourue (m)", "Temps debout (s)", "Récompense (points)")):
-        if cle == "distance":
-            ax.fill_between(x, j["distance_min"], j["distance_max"], color=BLEU, alpha=.14, lw=0)
         ax.plot(x, j[cle], color=BLEU, lw=2, solid_capstyle="round")
-        ax.set_title(titre, pad=12)
+        ax.set_title(titre, pad=22)
         ax.set_xlabel("Millions de décisions prises")
         ax.set_ylim(min(0, min(j[cle])), None)
         ax.set_xlim(0, x[-1])
         ax.xaxis.set_major_formatter(FR)
         ax.yaxis.set_major_formatter(FR)
-        for pas in etapes:
-            i = min(range(len(x)), key=lambda i: abs(j["pas"][i] - pas))
-            ax.plot(x[i], j[cle][i], "o", ms=8, color=ORANGE, mec="white", mew=2, clip_on=False,
-                    zorder=5)
+        bornes = [0, *(p / 1e6 for p in phases), x[-1]]
+        for i, (d, f) in enumerate(zip(bornes, bornes[1:]), 1):
+            if i > 1:
+                ax.axvline(d, color="#bdbdbd", lw=.8, ls=(0, (3, 3)), zorder=0)
+            if phases:
+                ax.text((d + f) / 2, 1.01, str(i), transform=ax.get_xaxis_transform(),
+                        ha="center", va="bottom", color=GRIS, fontsize=9)
+    if phases:
+        fig.supxlabel("Phases : " + "   ".join(f"{i} {n}" for i, n in enumerate(PHASES, 1)),
+                      fontsize=10, color=GRIS)
     fig.savefig(sortie, dpi=160)
     plt.close(fig)
 
@@ -89,11 +96,12 @@ def main():
     a = argparse.ArgumentParser(description=__doc__)
     a.add_argument("--journal", default="resultats/journal.csv")
     a.add_argument("--epreuves", default="resultats/epreuves.json")
-    a.add_argument("--etapes", type=float, nargs="*", default=[])
+    a.add_argument("--phases", default="resultats/phases.json")
     a.add_argument("--sortie", default="medias")
     a = a.parse_args()
     Path(a.sortie).mkdir(exist_ok=True)
-    progres(a.journal, f"{a.sortie}/progres.png", a.etapes)
+    phases = json.loads(Path(a.phases).read_text()) if Path(a.phases).exists() else []
+    progres(a.journal, f"{a.sortie}/progres.png", phases)
     if Path(a.epreuves).exists():
         epreuves(a.epreuves, f"{a.sortie}/epreuves.png")
 
